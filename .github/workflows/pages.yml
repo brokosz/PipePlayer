@@ -27,6 +27,13 @@ jobs:
       - uses: actions/checkout@v4
       - name: Check the site
         run: bash site/check.sh
+      # Pages caches for 10 minutes; a per-deploy query string makes
+      # browsers fetch the new CSS/JS along with the new HTML.
+      - name: Cache-bust CSS and JS
+        run: |
+          V="${GITHUB_SHA::8}"
+          sed -i -E "s#href=\"style\.css\"#href=\"style.css?v=$V\"#; s#src=\"main\.js\"#src=\"main.js?v=$V\"#" site/index.html
+          grep -q "style.css?v=$V" site/index.html && grep -q "main.js?v=$V" site/index.html
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

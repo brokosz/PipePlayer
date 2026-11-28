@@ -273,12 +273,16 @@ footer {
 }
 footer img { margin: 0 auto 14px; border-radius: 10px; }
 footer p { margin: 4px 0; }
-footer .tip { margin: 22px 0; color: var(--muted); }
-footer .tip p { margin-bottom: 10px; }
+footer .tip {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center;
+  gap: 10px 14px;
+  margin: 22px 0;
+  color: var(--muted);
+}
 /* Ko-fi button as plain HTML: their widget script gets eaten by blockers. */
 footer a.kofi {
   display: inline-flex; align-items: center; gap: 8px;
-  padding: 10px 24px;
+  padding: 8px 20px;
   border-radius: 999px;
   background: var(--navy);
   color: var(--text);
@@ -288,6 +292,7 @@ footer a.kofi {
   box-shadow: 0 0 0 1px var(--line);
   transition: transform .15s ease, background .15s ease;
 }
+footer a.kofi img { width: 22px; height: auto; }
 footer a.kofi:hover { background: #303b57; transform: translateY(-1px); }
 
 /* ---------- Small screens ---------- */
