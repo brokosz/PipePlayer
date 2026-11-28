@@ -17,11 +17,15 @@ grep -oE '(src|href|data-audio)="[^"#]+"' index.html | sed -E 's/^[^"]*"//; s/"$
   [ -e "$ref" ] || fail "index.html references missing file: $ref"
 done
 
-# Downloads always go to the latest release.
+# Downloads always get the latest release: the button downloads the zip
+# directly, other links go to the latest release page.
+DIRECT='https://github.com/brokosz/PipePlayer/releases/latest/download/PipePlayer.zip'
+PAGE='https://github.com/brokosz/PipePlayer/releases/latest'
 releases=$(grep -oE 'https://github\.com/brokosz/PipePlayer/releases[^"]*' index.html || true)
 [ "$(echo "$releases" | grep -c . || true)" -ge 2 ] || fail "expected at least two release links"
-echo "$releases" | grep -vqx 'https://github.com/brokosz/PipePlayer/releases/latest' \
-  && fail "release link not pointing at /releases/latest: $(echo "$releases" | grep -vx 'https://github.com/brokosz/PipePlayer/releases/latest' | head -1)"
+bad=$(echo "$releases" | grep -vxF -e "$DIRECT" -e "$PAGE" || true)
+[ -z "$bad" ] || fail "release link not pointing at the latest release: $(echo "$bad" | head -1)"
+grep -q "class=\"btn\" href=\"$DIRECT\"" index.html || fail "Download button doesn't download the zip directly"
 
 grep -q 'prefers-reduced-motion' style.css || fail "style.css doesn't handle prefers-reduced-motion"
 grep -q 'Outfit' style.css || fail "style.css doesn't use Outfit"

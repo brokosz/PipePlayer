@@ -63,6 +63,9 @@ jobs:
         run: |
           cd dist
           ditto -c -k --sequesterRsrc --keepParent PipePlayer.app "PipePlayer-${{ steps.version.outputs.version }}.zip"
+          # Same zip under a fixed name, so the website's Download button can
+          # link to releases/latest/download/PipePlayer.zip.
+          cp "PipePlayer-${{ steps.version.outputs.version }}.zip" PipePlayer.zip
 
       - name: Sign the update and write the appcast
         if: github.ref_type == 'tag'
@@ -90,6 +93,7 @@ jobs:
         with:
           files: |
             dist/PipePlayer-${{ steps.version.outputs.version }}.zip
+            dist/PipePlayer.zip
             dist/appcast.xml
           body_path: ${{ runner.temp }}/notes.md
         env:
