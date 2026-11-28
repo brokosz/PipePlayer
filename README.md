@@ -86,6 +86,11 @@ PipePlayer collects nothing. No account, no analytics. Its only network
 request is the update check, which reads the release feed on GitHub. It remembers your recent files and open tabs between launches,
 stored locally on your Mac.
 
+## Support
+
+PipePlayer is free and staying that way. If you use it and it's earned a
+spot in your practice, you can [buy me a coffee on Ko-fi](https://ko-fi.com/brokosz).
+
 ## For developers
 
 Build instructions, internals, and file-format notes are in

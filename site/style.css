@@ -273,6 +273,7 @@ footer {
 }
 footer img { margin: 0 auto 14px; border-radius: 10px; }
 footer p { margin: 4px 0; }
+footer .tip { margin: 14px 0; color: var(--muted); }
 
 /* ---------- Small screens ---------- */
 
