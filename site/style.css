@@ -275,16 +275,20 @@ footer img { margin: 0 auto 14px; border-radius: 10px; }
 footer p { margin: 4px 0; }
 footer .tip { margin: 22px 0; color: var(--muted); }
 footer .tip p { margin-bottom: 10px; }
-/* Ko-fi's widget: keep its navy, match the site's font and pill buttons. */
-footer a.kofi-button {
-  font-family: var(--font) !important;
-  font-weight: 500 !important;
+/* Ko-fi button as plain HTML: their widget script gets eaten by blockers. */
+footer a.kofi {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 10px 24px;
   border-radius: 999px;
-  padding: 4px 22px !important;
+  background: var(--navy);
+  color: var(--text);
+  font-weight: 500;
+  font-size: 15px;
+  text-decoration: none;
   box-shadow: 0 0 0 1px var(--line);
-  transition: transform .15s ease;
+  transition: transform .15s ease, background .15s ease;
 }
-footer a.kofi-button:hover { opacity: 1; transform: translateY(-1px); }
+footer a.kofi:hover { background: #303b57; transform: translateY(-1px); }
 
 /* ---------- Small screens ---------- */
 
@@ -301,6 +305,5 @@ footer a.kofi-button:hover { opacity: 1; transform: translateY(-1px); }
   html { scroll-behavior: auto; }
   .rings i, .hero-play.playing .rings i { animation: none; opacity: 0; }
   .hero-play.playing .rings i:first-child { opacity: .5; transform: scale(.7); }
-  .btn, .play, footer a.kofi-button { transition: none; }
-  .kofitext img.kofiimg { animation: none !important; }
+  .btn, .play, footer a.kofi { transition: none; }
 }
