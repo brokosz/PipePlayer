@@ -44,6 +44,10 @@ developer" warning. Control-click the app and choose **Open**. On macOS 15
 or later, try opening it once, then go to **System Settings → Privacy &
 Security** and click **Open Anyway**. You only have to do this once.
 
+From 1.7.0 on, PipePlayer updates itself (using
+[Sparkle](https://sparkle-project.org)): **PipePlayer → Check for
+Updates…**, or let it check on its own.
+
 ## Using it
 
 Open a tune (**File → Open…** or drag it onto the window) and press play.
@@ -80,8 +84,8 @@ Open a tune (**File → Open…** or drag it onto the window) and press play.
 
 ## Privacy
 
-PipePlayer collects nothing and has no network access. No account, no
-analytics. It remembers your recent files and open tabs between launches,
+PipePlayer collects nothing. No account, no analytics. Its only network
+request is the update check, which reads the release feed on GitHub. It remembers your recent files and open tabs between launches,
 stored locally on your Mac.
 
 ## For developers

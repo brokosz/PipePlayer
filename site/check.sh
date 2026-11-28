@@ -25,6 +25,8 @@ echo "$releases" | grep -vqx 'https://github.com/brokosz/PipePlayer/releases/lat
 
 grep -q 'prefers-reduced-motion' style.css || fail "style.css doesn't handle prefers-reduced-motion"
 grep -q 'Outfit' style.css || fail "style.css doesn't use Outfit"
+grep -q 'Check for Updates' index.html || fail "index.html doesn't mention updates"
+grep -q 'no network access' index.html && fail "index.html says no network access, but the app checks for updates"
 grep -q 'macOS 13+' index.html || fail "index.html doesn't say macOS 13+"
 # The release build is arm64 only.
 grep -q 'Apple Silicon' index.html || fail "index.html doesn't say Apple Silicon"
