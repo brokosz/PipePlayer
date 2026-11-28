@@ -287,6 +287,49 @@ struct PlaybackEngineTests {
         #expect(engine.loopRange == 4..<6)
     }
 
+    /// MIDI Out hands the notes to another instrument, so the built-in one
+    /// goes quiet rather than doubling it.
+    @Test func midiOutSilencesTheBuiltInInstrument() {
+        let engine = PlaybackEngine()
+        #expect(engine.playsThroughInstrument)
+        engine.isMIDIOutputEnabled = true
+        #expect(!engine.playsThroughInstrument)
+        engine.isMIDIOutputEnabled = false
+        #expect(engine.playsThroughInstrument)
+    }
+
+    @Test func loopButtonInASetCyclesThroughFourModes() {
+        let engine = twoTuneSet()
+        engine.cycleLoopMode()
+        #expect(engine.loopMode == .tune)
+        engine.cycleLoopMode()
+        #expect(engine.loopMode == .tuneInSet)
+        engine.cycleLoopMode()
+        #expect(engine.loopMode == .part)
+        engine.cycleLoopMode()
+        #expect(engine.loopMode == .off)
+    }
+
+    @Test func tuneInSetLoopsTheTuneAtThePlayhead() {
+        let engine = twoTuneSet()
+        engine.seek(to: 5)
+        engine.cycleLoopMode()
+        engine.cycleLoopMode()
+        #expect(engine.loopRange == 4..<6)
+        // Clicking another tune in the list loops that one instead.
+        engine.seek(to: 1)
+        #expect(engine.loopRange == 0..<4)
+    }
+
+    @Test func tuneInSetFallsBackToTuneWhenOnlyOneTuneIsLeft() {
+        let engine = twoTuneSet()
+        engine.cycleLoopMode()
+        engine.cycleLoopMode()
+        engine.load(segments: [segment(.lowA, tempo: 60)])
+        #expect(engine.loopMode == .tune)
+        #expect(engine.loopRange == nil)
+    }
+
     /// What Now Playing and export name — the tune at the playhead, so a
     /// set (which has no single `voices` list) still has one.
     @Test func currentTitleFollowsThePlayhead() {

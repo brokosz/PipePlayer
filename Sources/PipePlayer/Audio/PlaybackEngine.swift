@@ -10,7 +10,9 @@ enum PlaybackState: Equatable {
 
 /// The loop button's three states — like Music's repeat / repeat-one.
 enum LoopMode: Equatable {
-    case off, tune, part
+    /// `tune` loops everything loaded — the whole set, in a set.
+    /// `tuneInSet` loops just the set's tune at the playhead.
+    case off, tune, tuneInSet, part
 }
 
 /// AVFoundation/AudioToolbox completion handlers hand back plain classes
@@ -65,6 +67,9 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
     @Published private(set) var segments: [PlaybackSegment] = []
     /// When each segment starts, in seconds.
     private(set) var segmentStarts: [TimeInterval] = []
+    /// Where each segment's melody ends — the next one's start, or the end
+    /// of the last tune.
+    private var segmentEnds: [TimeInterval] = []
     /// Told the segment index and new tempo whenever `tempo` is changed —
     /// how a set remembers each tune's tempo.
     var onSegmentTempoChange: ((Int, Double) -> Void)?
@@ -133,7 +138,17 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
     /// The part being looped in `.part` mode — follows the playhead when
     /// you click or scrub into another part.
     @Published private(set) var loopedPartIndex: Int?
-    @Published var isMIDIOutputEnabled = false
+    /// MIDI Out sends the notes to another instrument instead of the
+    /// built-in one. Switching mid-tune restarts from the playhead so
+    /// nothing is left hanging on the side that just went quiet.
+    @Published var isMIDIOutputEnabled = false {
+        didSet {
+            guard isMIDIOutputEnabled != oldValue else { return }
+            restartSchedulerIfPlaying()
+        }
+    }
+    /// Whether live playback sounds the built-in instrument (or plugin).
+    var playsThroughInstrument: Bool { !isMIDIOutputEnabled }
     @Published var instrumentProgram = GeneralMIDI.defaultProgram {
         didSet {
             loadInstrument(program: instrumentProgram)
@@ -384,6 +399,7 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
         // one voice (its last harmony removed) must not stay silent.
         let ids = Set(newSegments.filter { $0.voices.count > 1 }.flatMap { $0.voices.map(\.id) })
         mutedVoiceIDs = keepingMutes ? previousMutes.intersection(ids) : []
+        if loopMode == .tuneInSet && newSegments.count < 2 { loopMode = .tune }
         loopedPartIndex = loopMode == .part ? 0 : nil
         rebuildEvents(preservingPosition: false)
     }
@@ -449,6 +465,7 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
         // playing together — that's expected, not a bug to compensate away.
         var allEvents: [ScheduledMIDIEvent] = []
         var starts: [TimeInterval] = []
+        var ends: [TimeInterval] = []
         var timeline: [PlayOrder.PartTiming] = []
         var cursor: TimeInterval = 0
         var end: TimeInterval = 0
@@ -478,8 +495,10 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
             // The next tune comes in where this one's melody ends — on the
             // next beat, no gap.
             cursor += melodyTimeline.last?.end ?? longestVoice
+            ends.append(cursor)
         }
         segmentStarts = starts
+        segmentEnds = ends
         partTimeline = timeline
         duration = max(end, cursor)
         events = allEvents.sorted { $0.time < $1.time }
@@ -499,11 +518,13 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
 
     // MARK: - Looping
 
-    /// Off → loop the tune → loop the part at the playhead → off.
+    /// Off → loop the tune (the whole set, in a set) → in a set, loop just
+    /// the tune at the playhead → loop the part at the playhead → off.
     func cycleLoopMode() {
         switch loopMode {
         case .off: loopMode = .tune
-        case .tune: loopMode = .part
+        case .tune: loopMode = segments.count > 1 ? .tuneInSet : .part
+        case .tuneInSet: loopMode = .part
         case .part: loopMode = .off
         }
         loopedPartIndex = loopMode == .part ? partIndex(at: currentTime) : nil
@@ -513,6 +534,13 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
     /// The looped part's span at the current tempo — from the same play
     /// order the audio is built from, so the seam lands where it's heard.
     var loopRange: Range<TimeInterval>? {
+        if loopMode == .tuneInSet {
+            // Follows the playhead, so clicking another tune loops that one.
+            let index = currentSegmentIndex
+            guard segmentStarts.indices.contains(index), segmentEnds.indices.contains(index),
+                  segmentEnds[index] > segmentStarts[index] else { return nil }
+            return segmentStarts[index]..<segmentEnds[index]
+        }
         guard loopMode == .part, let index = loopedPartIndex,
               partTimeline.indices.contains(index) else { return nil }
         let part = partTimeline[index]
@@ -643,8 +671,11 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
         let previousCount = activeNoteCounts[key, default: 0]
         activeNoteCounts[key] = previousCount + 1
         guard previousCount == 0 else { return }
-        activeInstrument.startNote(note, withVelocity: velocity, onChannel: channel)
-        if isMIDIOutputEnabled { midiOutput.sendNoteOn(note: note, velocity: velocity, channel: channel) }
+        if isMIDIOutputEnabled {
+            midiOutput.sendNoteOn(note: note, velocity: velocity, channel: channel)
+        } else {
+            activeInstrument.startNote(note, withVelocity: velocity, onChannel: channel)
+        }
     }
 
     private func handleNoteOff(_ note: UInt8, channel: UInt8) {

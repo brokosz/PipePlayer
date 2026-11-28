@@ -21,9 +21,11 @@ struct TransportControlsView: View {
     @State private var exportErrorMessage: String?
 
     private var loopHelp: String {
+        let isSet = engine.segments.count > 1
         switch engine.loopMode {
-        case .off: return "Loop: off (click to loop the tune)"
-        case .tune: return "Looping the tune (click to loop just the current part)"
+        case .off: return isSet ? "Loop: off (click to loop the set)" : "Loop: off (click to loop the tune)"
+        case .tune: return isSet ? "Looping the set (click to loop just this tune)" : "Looping the tune (click to loop just the current part)"
+        case .tuneInSet: return "Looping this tune — click another tune to loop that one instead (click to loop just the current part)"
         case .part: return "Looping the current part — click a part to loop that one instead (click to turn looping off)"
         }
     }
@@ -48,13 +50,21 @@ struct TransportControlsView: View {
                 }
                 .buttonStyle(.borderedProminent)
 
-                // Three states, like Music's repeat / repeat-one: each tap
-                // moves on (off → tune → part → off).
+                // Like Music's repeat / repeat-one: each tap moves on
+                // (off → tune → part → off; a set adds "this tune" before part).
                 Toggle(isOn: Binding(
                     get: { engine.loopMode != .off },
                     set: { _ in engine.cycleLoopMode() }
                 )) {
-                    Image(systemName: engine.loopMode == .part ? "repeat.1" : "repeat")
+                    switch engine.loopMode {
+                    case .part: Image(systemName: "repeat.1")
+                    case .tuneInSet:
+                        HStack(spacing: 2) {
+                            Image(systemName: "repeat")
+                            Image(systemName: "music.note").font(.caption2)
+                        }
+                    default: Image(systemName: "repeat")
+                    }
                 }
                 .toggleStyle(.button)
                 .help(loopHelp)
