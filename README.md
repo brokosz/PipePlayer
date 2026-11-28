@@ -40,10 +40,7 @@ Download the latest build from the
 [Releases page](https://github.com/brokosz/PipePlayer/releases/latest) and
 drag `PipePlayer.app` into Applications.
 
-It's not from the App Store, so the first launch gets an "unidentified
-developer" warning. Control-click the app and choose **Open**. On macOS 15
-or later, try opening it once, then go to **System Settings → Privacy &
-Security** and click **Open Anyway**. You only have to do this once.
+It's signed and notarized by Apple, so it opens like any other app.
 
 From 1.7.0 on, PipePlayer updates itself (using
 [Sparkle](https://sparkle-project.org)): **PipePlayer → Check for
