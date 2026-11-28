@@ -1,4 +1,5 @@
 import Testing
+import AVFoundation
 import Foundation
 @testable import PipePlayer
 
@@ -412,21 +413,134 @@ struct PlaybackEngineTests {
         #expect(UserDefaults.standard.integer(forKey: "PipePlayer.instrumentProgram") == 109)
     }
 
-    @Test func levelsComeFromSettings() {
+    @Test func levelsComeFromSettings() async throws {
         let settings = SoundSettings(defaults: SoundSettingsTests.scratch())
         settings.harmonyLevel = 0.5
         let engine = PlaybackEngine(settings: settings)
-        func oneNote(_ id: String, _ pitch: Pitch) -> Voice {
-            Voice(id: id, name: id, tune: Tune(title: "T", composer: nil, tempo: 90, timeSignature: "4/4",
-                parts: [TunePart(measures: [Measure(notes: [NoteEvent(pitch: pitch, duration: 1, embellishment: nil)])])]))
-        }
-        engine.load(voices: [oneNote("melody", .highA), oneNote("harm", .lowA)])
+        engine.load(voices: [Self.oneNote("melody", .highA), Self.oneNote("harm", .lowA)])
         let harmony = { engine.events.first { $0.kind == .noteOn && $0.note == Pitch.lowA.rawValue }?.velocity }
         #expect(harmony() == UInt8((Double(MIDIEventBuilder.defaultVelocity) * 0.5).rounded()))
         settings.harmonyLevel = 0.2
+        try await Task.sleep(for: .milliseconds(400))
         #expect(harmony() == UInt8((Double(MIDIEventBuilder.defaultVelocity) * 0.2).rounded()))
         settings.volume = 0.3
         #expect(engine.volume == 0.3)
+    }
+
+    static func oneNote(_ id: String, _ pitch: Pitch) -> Voice {
+        Voice(id: id, name: id, tune: Tune(title: "T", composer: nil, tempo: 90, timeSignature: "4/4",
+            parts: [TunePart(measures: [Measure(notes: [NoteEvent(pitch: pitch, duration: 1, embellishment: nil)])])]))
+    }
+
+    /// An instrument plugin that's always installed (Apple's own).
+    static func applePlugin() throws -> PluginID {
+        let component = try #require(AudioUnitCatalog.availableInstruments().first { $0.manufacturerName.contains("Apple") })
+        return PluginID(component)
+    }
+
+    /// Holds each plugin load until the test finishes it.
+    final class HeldLoads: @unchecked Sendable {
+        var completions: [(AVAudioUnit?, Error?) -> Void] = []
+        func loader() -> PlaybackEngine.AudioUnitLoader {
+            { [self] _, done in completions.append(done) }
+        }
+    }
+
+    final class SpySampler: AVAudioUnitSampler, @unchecked Sendable {
+        var stops = 0
+        override func stopNote(_ note: UInt8, onChannel channel: UInt8) {
+            stops += 1
+            super.stopNote(note, onChannel: channel)
+        }
+    }
+
+    @Test func staleAudioUnitLoadIsDropped() async throws {
+        let settings = SoundSettings(defaults: SoundSettingsTests.scratch())
+        let engine = PlaybackEngine(settings: settings)
+        let held = HeldLoads()
+        engine.audioUnitLoader = held.loader()
+        settings.source = .plugin(try Self.applePlugin())
+        settings.source = .builtIn
+        try #require(held.completions.count == 1)
+        held.completions[0](AVAudioUnitSampler(), nil)
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(engine.appliedSource == .builtIn)
+        #expect(engine.hostedComponent == nil)
+        #expect(!engine.isLoadingAudioUnit)
+    }
+
+    @Test func failedPluginLoadFallsBackWithAReason() async throws {
+        let settings = SoundSettings(defaults: SoundSettingsTests.scratch())
+        let engine = PlaybackEngine(settings: settings)
+        let held = HeldLoads()
+        engine.audioUnitLoader = held.loader()
+        let plugin = try Self.applePlugin()
+        settings.source = .plugin(plugin)
+        try #require(held.completions.count == 1)
+        held.completions[0](nil, NSError(domain: "test", code: 1))
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(engine.appliedSource == .builtIn)
+        #expect(!engine.isLoadingAudioUnit)
+        #expect(settings.problem?.contains(plugin.name) == true)
+    }
+
+    @Test func samplerNotesAreSilencedWhileAPluginIsHosted() async throws {
+        let settings = SoundSettings(defaults: SoundSettingsTests.scratch())
+        let spy = SpySampler()
+        let engine = PlaybackEngine(settings: settings, sampler: spy)
+        let held = HeldLoads()
+        engine.audioUnitLoader = held.loader()
+        settings.source = .plugin(try Self.applePlugin())
+        try #require(held.completions.count == 1)
+        held.completions[0](AVAudioUnitSampler(), nil)
+        try await Task.sleep(for: .milliseconds(100))
+        try #require(engine.hostedComponent != nil)
+        spy.stops = 0
+        engine.stop()
+        // A note left on the sampler during the swap would otherwise ring forever.
+        #expect(spy.stops > 0)
+    }
+
+    @Test func volumeReachesPlugins() {
+        let settings = SoundSettings(defaults: SoundSettingsTests.scratch())
+        let engine = PlaybackEngine(settings: settings)
+        settings.volume = 0.3
+        #expect(abs(engine.outputVolume - 0.3) < 0.0001)
+    }
+
+    @Test func reselectingTheSameSourceDoesNotReload() {
+        let settings = SoundSettings(defaults: SoundSettingsTests.scratch())
+        let engine = PlaybackEngine(settings: settings)
+        settings.source = .soundFont(path: Self.systemDLS)
+        let applied = engine.sourceApplications
+        settings.source = .soundFont(path: Self.systemDLS)
+        #expect(engine.sourceApplications == applied)
+    }
+
+    @Test func draggingALevelRebuildsOnceItSettles() async throws {
+        let settings = SoundSettings(defaults: SoundSettingsTests.scratch())
+        let engine = PlaybackEngine(settings: settings)
+        engine.load(voices: [Self.oneNote("melody", .highA), Self.oneNote("harm", .lowA)])
+        let before = engine.eventRebuilds
+        for level in stride(from: 0.1, through: 0.6, by: 0.1) { settings.harmonyLevel = level }
+        #expect(engine.eventRebuilds == before)
+        try await Task.sleep(for: .milliseconds(400))
+        #expect(engine.eventRebuilds == before + 1)
+    }
+
+    @Test func sourceChangeDuringExportWaitsForTheExport() async throws {
+        let settings = SoundSettings(defaults: SoundSettingsTests.scratch())
+        let engine = PlaybackEngine(settings: settings)
+        engine.load(voices: [voice(timeSignature: "2/4", tempo: 240)])
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".wav")
+        defer { try? FileManager.default.removeItem(at: url) }
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            engine.exportAudio(to: url, format: .wav) { continuation.resume(with: $0) }
+            settings.source = .soundFont(path: Self.systemDLS)
+            #expect(engine.appliedSource == .builtIn)
+        }
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(engine.appliedSource == .soundFont(path: Self.systemDLS))
     }
 
     @Test func changingSourceWhilePlayingRestartsFromThePlayhead() {

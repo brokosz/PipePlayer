@@ -132,9 +132,12 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
     private var displayTempoScaleFactor: Double {
         segments.isEmpty ? 1.0 : segments[currentSegmentIndex].displayTempoScaleFactor
     }
+    /// Applied at the main mixer, so it reaches a hosted plugin and
+    /// export as well as the built-in sampler.
     @Published var volume: Float = 0.8 {
-        didSet { sampler.volume = volume }
+        didSet { engine.mainMixerNode.outputVolume = volume }
     }
+    var outputVolume: Float { engine.mainMixerNode.outputVolume }
     @Published private(set) var loopMode: LoopMode = .off
     /// The part being looped in `.part` mode — follows the playhead when
     /// you click or scrub into another part.
@@ -195,11 +198,11 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
     // underneath the whole tune, so it needs to sit back in the mix rather
     // than match the chanter's own loudness. Was 50% (half), but that read
     // as too quiet against a real chanter/drone soundfont.
-    /// From Settings' drone level; read on the scheduler's queue.
+    /// From Settings' drone level.
     private var droneVelocity: UInt8 = UInt8(Double(MIDIEventBuilder.defaultVelocity) * 0.7)
 
     private let engine = AVAudioEngine()
-    private let sampler = AVAudioUnitSampler()
+    private let sampler: AVAudioUnitSampler
     private var hostedInstrument: AVAudioUnitMIDIInstrument?
     private let midiOutput = MIDIOutputManager()
     private let scheduler = PlaybackScheduler()
@@ -234,9 +237,24 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
     /// up here once it has loaded and been attached.
     @Published private(set) var appliedSource: SoundSource = .builtIn
 
+    /// Loads a plugin; replaced in tests to control when a load finishes.
+    typealias AudioUnitLoader = (AVAudioUnitComponent, @escaping (AVAudioUnit?, Error?) -> Void) -> Void
+    var audioUnitLoader: AudioUnitLoader = { component, done in
+        AVAudioUnit.instantiate(with: component.audioComponentDescription, options: []) { done($0, $1) }
+    }
+    /// Bumped on every source change, so a plugin that finishes loading
+    /// after the user has moved on is dropped instead of attached.
+    private var sourceGeneration = 0
+    /// A source chosen mid-export, applied once the export finishes.
+    private var pendingSource: SoundSource?
+    /// For tests: how many times a source was applied / events rebuilt.
+    private(set) var sourceApplications = 0
+    private(set) var eventRebuilds = 0
+
     @MainActor
-    init(settings: SoundSettings = .shared) {
+    init(settings: SoundSettings = .shared, sampler: AVAudioUnitSampler = AVAudioUnitSampler()) {
         self.settings = settings
+        self.sampler = sampler
         engine.attach(sampler)
         engine.connect(sampler, to: engine.mainMixerNode, format: nil)
         do {
@@ -251,16 +269,20 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
 
         // Each publisher fires on subscribe too; dropFirst leaves the
         // initial values to the lines above.
-        settings.$source.dropFirst().sink { [weak self] in self?.apply($0, isInitial: false) }
+        // Re-picking the same source mustn't reload every tab (and throw
+        // away what was set in a plugin's window).
+        settings.$source.dropFirst().removeDuplicates().sink { [weak self] in self?.apply($0, isInitial: false) }
             .store(in: &settingsObservations)
         settings.$volume.dropFirst().sink { [weak self] in self?.volume = Float($0) }
             .store(in: &settingsObservations)
-        settings.$droneLevel.dropFirst().sink { [weak self] level in
+        // Levels apply once a slider settles: re-triggering notes on every
+        // tick of a drag stutters.
+        settings.$droneLevel.dropFirst().debounce(for: .milliseconds(150), scheduler: DispatchQueue.main).sink { [weak self] level in
             guard let self else { return }
             self.droneVelocity = Self.velocity(atLevel: level)
             if self.isDroneEnabled && self.state == .playing { self.stopDrone(); self.startDrone() }
         }.store(in: &settingsObservations)
-        settings.$harmonyLevel.dropFirst().sink { [weak self] level in
+        settings.$harmonyLevel.dropFirst().debounce(for: .milliseconds(150), scheduler: DispatchQueue.main).sink { [weak self] level in
             guard let self else { return }
             self.harmonyLevel = level
             self.rebuildEvents(preservingPosition: true)
@@ -291,7 +313,16 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
     /// Switches this engine to `source`. At launch the tab keeps the last
     /// instrument picked; a change in Settings starts from the new
     /// source's first preset. A playing tune carries on from the playhead.
+    @MainActor
     private func apply(_ source: SoundSource, isInitial: Bool) {
+        // Swapping instruments under an offline render corrupts it.
+        if isExporting {
+            pendingSource = source
+            return
+        }
+        sourceApplications += 1
+        sourceGeneration += 1
+        isLoadingAudioUnit = false
         let lastPicked = UserDefaults.standard.object(forKey: Self.instrumentProgramDefaultsKey) as? Int
         switch source {
         case .builtIn:
@@ -305,9 +336,13 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
             }
             appliedSource = source
         case .plugin(let id):
+            // The built-in sound plays until the plugin is ready (and if it
+            // never is), rather than the sampler's bare sine wave.
+            useBuiltInSoundBank()
+            appliedSource = .builtIn
             guard let component = AudioUnitCatalog.availableInstruments().first(where: { PluginID($0).isSameComponent(as: id) }) else {
-                useBuiltInSoundBank()
-                appliedSource = .builtIn
+                settings.reportProblem("The plugin “\(id.name)” isn't installed, so PipePlayer is using its built-in sound.")
+                restartSchedulerIfPlaying()
                 return
             }
             useAudioUnit(component) { [weak self] in self?.appliedSource = source }
@@ -342,9 +377,10 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
     /// sampler. Any previously hosted AU is detached first.
     private func useAudioUnit(_ component: AVAudioUnitComponent, attached: @escaping () -> Void) {
         isLoadingAudioUnit = true
+        let generation = sourceGeneration
         let boxedComponent = UncheckedSendableBox(component)
         let boxedAttached = UncheckedSendableBox(attached)
-        AVAudioUnit.instantiate(with: component.audioComponentDescription, options: []) { avAudioUnit, error in
+        audioUnitLoader(component) { avAudioUnit, error in
             let boxedResult = UncheckedSendableBox((avAudioUnit, error))
             // [weak self] captured here, at the closure that actually uses
             // self, rather than on the outer completion handler and
@@ -353,12 +389,13 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
             // causing data races" even though it's provably fine by
             // construction (see the class-level @unchecked Sendable note).
             DispatchQueue.main.async { [weak self] in
-                guard let self else { return }
+                guard let self, generation == self.sourceGeneration else { return }
                 self.isLoadingAudioUnit = false
                 let (avAudioUnit, error) = boxedResult.value
                 let component = boxedComponent.value
                 guard let avAudioUnit, error == nil else {
                     print("PipePlayer: couldn't load \(component.name) (\(error?.localizedDescription ?? "unknown error")).")
+                    MainActor.assumeIsolated { self.settings.reportProblem("Couldn't load the plugin “\(component.name)”, so PipePlayer is using its built-in sound.") }
                     return
                 }
                 self.attachHostedInstrument(avAudioUnit, component: component)
@@ -382,6 +419,9 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
     }
 
     private func attachHostedInstrument(_ avAudioUnit: AVAudioUnit, component: AVAudioUnitComponent) {
+        // No note may land on the outgoing instrument mid-swap; callers
+        // restart from the playhead afterwards.
+        scheduler.stop()
         silenceAllNotes()
         engine.pause()
         if let old = hostedInstrument {
@@ -401,6 +441,7 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
 
     private func detachHostedInstrument() {
         guard let old = hostedInstrument else { return }
+        scheduler.stop()
         silenceAllNotes()
         engine.pause()
         engine.disconnectNodeOutput(old)
@@ -515,6 +556,7 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
     }
 
     private func rebuildEvents(preservingPosition: Bool) {
+        eventRebuilds += 1
         // Deliberately NOT compensating for how many voices are active here
         // (an earlier version scaled every voice's velocity, melody
         // included, by 1/sqrt(activeVoiceCount)) — that kept the combined
@@ -757,9 +799,13 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
         noteCountLock.lock()
         defer { noteCountLock.unlock() }
         activeNoteCounts.removeAll()
-        let instrument = activeInstrument
+        // The sampler too while a plugin is hosted: a note it caught during
+        // a swap would otherwise ring forever.
+        let instruments: [AVAudioUnitMIDIInstrument] = [sampler] + (hostedInstrument.map { [$0] } ?? [])
         for channel: UInt8 in 0...15 {
-            for n: UInt8 in 0...127 { instrument.stopNote(n, onChannel: channel) }
+            for instrument in instruments {
+                for n: UInt8 in 0...127 { instrument.stopNote(n, onChannel: channel) }
+            }
             midiOutput.sendAllNotesOff(channel: channel)
         }
     }
@@ -959,6 +1005,10 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
             DispatchQueue.main.async {
                 self.isExporting = false
                 self.exportProgress = 0
+                if let pending = self.pendingSource {
+                    self.pendingSource = nil
+                    MainActor.assumeIsolated { self.apply(pending, isInitial: false) }
+                }
                 boxedCompletion.value(result)
             }
         }

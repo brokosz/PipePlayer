@@ -51,9 +51,13 @@ final class SoundSettings: ObservableObject {
     @Published var source: SoundSource {
         didSet {
             problem = nil
+            // A launch fallback is temporary: the saved choice comes back
+            // once its drive is mounted or its plugin reinstalled.
+            guard !isFallingBack else { return }
             if let data = try? JSONEncoder().encode(source) { defaults.set(data, forKey: Self.sourceKey) }
         }
     }
+    private var isFallingBack = false
     @Published var droneLevel: Double { didSet { defaults.set(droneLevel, forKey: Self.droneLevelKey) } }
     @Published var harmonyLevel: Double { didSet { defaults.set(harmonyLevel, forKey: Self.harmonyLevelKey) } }
     @Published var volume: Double { didSet { defaults.set(volume, forKey: Self.volumeKey) } }
@@ -100,12 +104,24 @@ final class SoundSettings: ObservableObject {
         case .soundFont(let path):
             guard !fileExists(path) else { return }
             let name = (path as NSString).lastPathComponent
-            source = .builtIn
+            fallBack()
             problem = "Couldn't find the SoundFont “\(name)”, so PipePlayer is using its built-in sound."
         case .plugin(let id):
             guard !installedPlugins().contains(where: { $0.isSameComponent(as: id) }) else { return }
-            source = .builtIn
+            fallBack()
             problem = "The plugin “\(id.name)” isn't installed any more, so PipePlayer is using its built-in sound."
         }
+    }
+
+    private func fallBack() {
+        isFallingBack = true
+        defer { isFallingBack = false }
+        source = .builtIn
+    }
+
+    /// Shows why the chosen source isn't playing, e.g. a plugin that failed
+    /// to load; cleared when another source is chosen.
+    func reportProblem(_ message: String) {
+        problem = message
     }
 }

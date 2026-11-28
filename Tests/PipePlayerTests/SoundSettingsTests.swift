@@ -91,4 +91,22 @@ struct SoundSettingsTests {
         reopen.isEnabled = true
         #expect(d.object(forKey: "NSQuitAlwaysKeepsWindows") as? Bool == true)
     }
+
+    /// A drive that isn't mounted at launch shouldn't cost the choice.
+    @Test func launchFallbackKeepsTheSavedSource() {
+        let d = Self.scratch()
+        SoundSettings(defaults: d, fileExists: { _ in true }).source = .soundFont(path: "/Volumes/Pipes/Ensemble.sf2")
+        let offline = SoundSettings(defaults: d, fileExists: { _ in false })
+        offline.validateAtLaunch()
+        #expect(offline.source == .builtIn)
+        let back = SoundSettings(defaults: d, fileExists: { _ in true })
+        back.validateAtLaunch()
+        #expect(back.source == .soundFont(path: "/Volumes/Pipes/Ensemble.sf2"))
+    }
+
+    @Test func reportedProblemShows() {
+        let s = SoundSettings(defaults: Self.scratch())
+        s.reportProblem("Couldn't load X")
+        #expect(s.problem == "Couldn't load X")
+    }
 }

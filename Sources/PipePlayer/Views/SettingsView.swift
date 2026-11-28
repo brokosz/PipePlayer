@@ -54,8 +54,14 @@ private struct SoundSettingsTab: View {
                 Text("Built-in").tag(Kind.builtIn)
                 Text("SoundFont").tag(Kind.soundFont)
                 Text("Plugin").tag(Kind.plugin)
+                    .disabled(plugins.isEmpty)
             }
             .pickerStyle(.radioGroup)
+
+            if plugins.isEmpty {
+                Text("No instrument plugins are installed on this Mac.")
+                    .foregroundStyle(.secondary)
+            }
 
             switch settings.source {
             case .builtIn:
