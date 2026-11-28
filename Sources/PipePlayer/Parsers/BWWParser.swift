@@ -255,7 +255,15 @@ enum BWWParser {
                 continue
 
             case .embellishment(let emb):
-                pendingEmbellishment = emb
+                // Consecutive embellishment tokens before one melody note
+                // (e.g. "gg eg strlg" for a grace run with no single named
+                // ornament) all belong to that note: stack them, space-joined,
+                // rather than letting the last one silently replace the rest.
+                if case .token(let prior)? = pendingEmbellishment, case .token(let next) = emb {
+                    pendingEmbellishment = .token(prior + " " + next)
+                } else {
+                    pendingEmbellishment = emb
+                }
 
             case .bar:
                 flushMeasure()

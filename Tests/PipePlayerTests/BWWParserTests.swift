@@ -415,4 +415,23 @@ struct BWWParserTests {
         let durations = try firstMeasureDurations("LA_8 B_8 ^2b")
         #expect(durations.allSatisfy { abs($0 - 0.75) < 0.0001 })
     }
+
+    @Test func consecutiveEmbellishmentsStackOntoTheNextNote() throws {
+        // A grace run with no single named ornament, written as one
+        // single-grace token per pitch: all three belong to B, none dropped,
+        // and none take up written time.
+        let tune = try BWWParser.parse("""
+        Bagpipe Music Writer Gold:1.0
+
+        "Test Strathspey",(T,L,10,10,Times New Roman,14,0)
+        & sharpf sharpc C I!''
+        gg bg ag B_4 ''!I
+        """)
+        let notes = tune.parts[0].measures[0].notes
+        #expect(notes.count == 1)
+        #expect(notes[0].duration == 1.0)
+        #expect(notes[0].embellishment == .token("gg bg ag"))
+        let expanded = EmbellishmentExpander.expand(notes[0])
+        #expect(expanded.map(\.pitch) == [.highG, .b, .lowA, .b])
+    }
 }

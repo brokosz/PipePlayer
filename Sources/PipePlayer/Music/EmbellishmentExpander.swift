@@ -37,7 +37,11 @@ enum EmbellishmentExpander {
         guard !note.isRest, let embellishment = note.embellishment else { return [note] }
         guard case .token(let token) = embellishment else { return [note] }
 
-        let gracePitches = BWWEmbellishmentTable.gracePitches(for: token) ?? [.highG]
+        // A space-joined token is a stack of consecutive embellishments (see
+        // BWWParser): their grace runs play back to back.
+        let gracePitches = token.split(separator: " ").flatMap {
+            BWWEmbellishmentTable.gracePitches(for: String($0)) ?? [.highG]
+        }
         guard !gracePitches.isEmpty else { return [note] }
         let perNoteDuration = min(graceDuration, maxTotalGraceDuration / Double(gracePitches.count))
 
