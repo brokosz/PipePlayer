@@ -8,9 +8,15 @@ cd "$(dirname "$0")"
 APP_NAME="PipePlayer"
 BUNDLE_ID="com.brokosz.pipeplayer"
 # Overridable so the release workflow can stamp the actual tag version
-# (e.g. PIPEPLAYER_VERSION=1.2.0 ./package_app.sh) instead of a permanently
-# hardcoded default.
-VERSION="${PIPEPLAYER_VERSION:-1.0}"
+# (e.g. PIPEPLAYER_VERSION=1.2.0 ./package_app.sh). Locally it defaults to
+# the newest tag, so a dev build doesn't look years behind to Sparkle.
+DEFAULT_VERSION="$(git describe --tags --abbrev=0 2>/dev/null | sed 's/^v//')"
+VERSION="${PIPEPLAYER_VERSION:-${DEFAULT_VERSION:-1.0}}"
+# Sparkle: where updates are announced, and the public half of the EdDSA
+# key every update must be signed with (private half: Brad's Keychain and
+# the SPARKLE_ED_PRIVATE_KEY secret).
+SPARKLE_FEED_URL="https://github.com/brokosz/PipePlayer/releases/latest/download/appcast.xml"
+SPARKLE_PUBLIC_KEY="67Eke9Tf7hvXUekuLdY7vIE4LzMiYLXJyTEssxfk+jM="
 
 swift build -c release
 
@@ -28,6 +34,9 @@ trap 'rm -rf "${BUILD_ROOT}"' EXIT
 DIST_APP="${BUILD_ROOT}/${APP_NAME}.app"
 mkdir -p "${DIST_APP}/Contents/MacOS"
 mkdir -p "${DIST_APP}/Contents/Resources"
+mkdir -p "${DIST_APP}/Contents/Frameworks"
+# ditto keeps the framework's internal symlinks intact.
+ditto "$(swift build -c release --show-bin-path)/Sparkle.framework" "${DIST_APP}/Contents/Frameworks/Sparkle.framework"
 
 cp ".build/release/${APP_NAME}" "${DIST_APP}/Contents/MacOS/${APP_NAME}"
 
@@ -75,6 +84,10 @@ cat > "${DIST_APP}/Contents/Info.plist" << PLIST
     <string>13.0</string>
     <key>NSHighResolutionCapable</key>
     <true/>
+    <key>SUFeedURL</key>
+    <string>${SPARKLE_FEED_URL}</string>
+    <key>SUPublicEDKey</key>
+    <string>${SPARKLE_PUBLIC_KEY}</string>
     <key>NSPrincipalClass</key>
     <string>NSApplication</string>
     <key>LSApplicationCategoryType</key>
