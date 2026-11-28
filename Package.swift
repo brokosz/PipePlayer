@@ -14,8 +14,12 @@ let package = Package(
             name: "PipePlayer",
             dependencies: [.product(name: "Sparkle", package: "Sparkle")],
             path: "Sources/PipePlayer",
-            // package_app.sh puts Sparkle.framework in Contents/Frameworks.
-            linkerSettings: [.unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"])]
+            // package_app.sh puts Sparkle.framework in Contents/Frameworks;
+            // `swift run` finds it next to the binary.
+            linkerSettings: [.unsafeFlags([
+                "-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks",
+                "-Xlinker", "-rpath", "-Xlinker", "@loader_path",
+            ])]
         ),
         .testTarget(
             name: "PipePlayerTests",

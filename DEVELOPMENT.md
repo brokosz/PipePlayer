@@ -32,19 +32,37 @@ This produces a release build at `dist/PipePlayer.app`. Copy it to
 Every push and PR to `main` runs `swift build` and `swift test` on macOS via
 [GitHub Actions](.github/workflows/ci.yml).
 
-To cut a release, push a `v*` tag (`git tag v1.1.0 && git push origin
-v1.1.0`). [The release workflow](.github/workflows/release.yml) builds
-`PipePlayer.app`, zips it, and publishes it to Releases with the tag version
-set as `CFBundleVersion`. Running the workflow manually from the Actions tab
-uploads the build as a workflow artifact instead.
+To cut a release, push an annotated `v*` tag whose message is the version
+followed by the release notes in Markdown:
+
+```sh
+git tag -a --cleanup=whitespace v1.7.0 -m v1.7.0 -m "## Fixed
+
+- What changed and why it matters, in plain language."
+git push origin v1.7.0
+```
+
+`--cleanup=whitespace` keeps `## Fixed`-style headings (git otherwise drops
+lines starting with `#`), and the first line must be the version: git keeps
+the first paragraph out of the notes. [The release workflow](.github/workflows/release.yml)
+refuses a tag that breaks either rule, before building anything.
+
+The workflow builds `PipePlayer.app` with the tag version as
+`CFBundleVersion`, zips it, signs the zip for Sparkle with the
+`SPARKLE_ED_PRIVATE_KEY` secret (checked against the `SUPublicEDKey` in the
+app), writes `appcast.xml`, and publishes the zip, the appcast and the notes
+to Releases. Installed copies read
+`releases/latest/download/appcast.xml`, so the newest release is always the
+feed. Running the workflow manually from the Actions tab uploads the build
+as a workflow artifact instead.
+
+The Sparkle private key also lives in Brad's login Keychain
+(`generate_keys` in `.build/artifacts/sparkle/Sparkle/bin/` prints the
+public half). Lose both copies and installed apps can't be updated again.
 
 Releases are ad-hoc signed and not notarized, since there's no paid Apple
 Developer account behind this. Gatekeeper flags a fresh download on first
 launch; Control-click → Open gets past it once.
-
-Write the annotated tag message as release notes: what changed and why it
-matters, in plain language. `generate_release_notes: true` appends GitHub's
-commit list below it, which is fine as an extra.
 
 ## Format notes
 

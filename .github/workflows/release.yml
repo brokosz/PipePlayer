@@ -28,9 +28,7 @@ jobs:
         run: |
           [ -n "$SPARKLE_ED_PRIVATE_KEY" ] || { echo "::error::SPARKLE_ED_PRIVATE_KEY secret is not set"; exit 1; }
           git fetch --force origin "refs/tags/${GITHUB_REF_NAME}:refs/tags/${GITHUB_REF_NAME}"
-          [ "$(git cat-file -t "$GITHUB_REF_NAME")" = tag ] || { echo "::error::${GITHUB_REF_NAME} must be an annotated tag whose message holds the release notes"; exit 1; }
-          git tag -l --format='%(contents:body)' "$GITHUB_REF_NAME" > "$RUNNER_TEMP/notes.md"
-          grep -q '[^[:space:]]' "$RUNNER_TEMP/notes.md" || { echo "::error::${GITHUB_REF_NAME}'s tag message has no release notes"; exit 1; }
+          scripts/release_notes.sh "$GITHUB_REF_NAME" > "$RUNNER_TEMP/notes.md"
 
       # macos-15's default Xcode (16.x) ships Swift 6, which Package.swift's
       # tools-version 6.0 needs. macos-14 was retired, cancelling every job.
@@ -39,6 +37,8 @@ jobs:
         run: |
           swift test
           scripts/test_make_appcast.sh
+          scripts/test_release_notes.sh
+          scripts/test_verify_update_signature.sh
 
       - name: Determine version
         id: version
@@ -72,6 +72,11 @@ jobs:
         run: |
           ZIP="dist/PipePlayer-${VERSION}.zip"
           SIGNATURE="$(echo "$SPARKLE_ED_PRIVATE_KEY" | .build/artifacts/sparkle/Sparkle/bin/sign_update --ed-key-file - "$ZIP")"
+          # A secret that doesn't match the key in the app would publish an
+          # update every installed copy rejects; catch it here.
+          ED_SIGNATURE="$(sed -E 's/.*sparkle:edSignature="([^"]+)".*/\1/' <<< "$SIGNATURE")"
+          PUBLIC_KEY="$(/usr/libexec/PlistBuddy -c 'Print :SUPublicEDKey' dist/PipePlayer.app/Contents/Info.plist)"
+          scripts/verify_update_signature.swift "$PUBLIC_KEY" "$ZIP" "$ED_SIGNATURE"
           scripts/make_appcast.sh "$VERSION" \
             "https://github.com/brokosz/PipePlayer/releases/download/v${VERSION}/PipePlayer-${VERSION}.zip" \
             "$RUNNER_TEMP/notes.md" "$SIGNATURE" > dist/appcast.xml
