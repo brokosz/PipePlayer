@@ -58,7 +58,7 @@ struct ContentView: View {
                     if engine.currentVoices.count > 1 {
                         voiceRow
                     }
-                    TransportControlsView(engine: engine).natural()
+                    TransportControlsView(exportName: appState.exportName, engine: engine).natural()
                 }
             } else if appState.tune != nil {
                 PartProgressView(
@@ -70,7 +70,7 @@ struct ContentView: View {
                 if engine.currentVoices.count > 1 {
                     voiceRow
                 }
-                TransportControlsView(engine: engine).natural()
+                TransportControlsView(exportName: appState.exportName, engine: engine).natural()
                 Spacer(minLength: 0)
             } else {
                 emptyState

@@ -344,6 +344,26 @@ struct SetModeTests {
         #expect(try SetList.load(from: setURL).entries.count == 2)
     }
 
+    /// An exported set holds every tune, so it's named after the set, not
+    /// the tune at the playhead.
+    @Test func exportIsNamedAfterTheSet() throws {
+        let (dir, a, b) = try folderWithTunes()
+        let state = newState()
+        state.newSet()
+        state.addToSet(urls: [a, b])
+        #expect(state.exportName == "Untitled Set")
+        try state.saveSet(to: dir.appendingPathComponent("MSR.pipeset"))
+        #expect(state.exportName == "MSR")
+    }
+
+    @Test func exportOfATuneIsNamedAfterTheTune() throws {
+        let url = try AppStateTests.writeTempTune("Atholl Highlanders")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let state = newState()
+        state.open(url: url)
+        #expect(state.exportName == "Atholl Highlanders")
+    }
+
     @Test func tempoChangesAreRememberedPerTune() throws {
         let (dir, a, b) = try folderWithTunes()
         let state = newState()

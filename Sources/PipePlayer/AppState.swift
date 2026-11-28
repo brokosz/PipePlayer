@@ -204,6 +204,8 @@ final class AppState: ObservableObject {
     /// The set this tab holds, if it holds one rather than a single tune.
     @Published private(set) var setList: SetList?
     var isSet: Bool { setList != nil }
+    /// What an export is called: the set (it holds every tune), or the tune.
+    var exportName: String { setList?.name ?? engine.currentTitle ?? "Export" }
     /// Why an entry isn't playing (file missing, won't parse), by entry id.
     @Published private(set) var entryProblems: [UUID: String] = [:]
     /// Titles of the tunes that loaded, in play order — one per segment.

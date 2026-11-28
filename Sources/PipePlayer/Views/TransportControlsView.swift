@@ -8,6 +8,8 @@ private extension ClosedRange where Bound == Int {
 }
 
 struct TransportControlsView: View {
+    /// The export's suggested file name, without extension.
+    var exportName: String
     @ObservedObject var engine: PlaybackEngine
     @State private var availableAudioUnits: [AVAudioUnitComponent] = []
     @State private var pluginWindowController: PluginWindowController?
@@ -252,7 +254,7 @@ struct TransportControlsView: View {
     private func presentExportPanel(format: AudioExportFormat) {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [format.contentType]
-        panel.nameFieldStringValue = (engine.currentTitle ?? "Export") + "." + format.fileExtension
+        panel.nameFieldStringValue = exportName + "." + format.fileExtension
         panel.canCreateDirectories = true
         guard panel.runModal() == .OK, let url = panel.url else { return }
         engine.exportAudio(to: url, format: format) { result in
