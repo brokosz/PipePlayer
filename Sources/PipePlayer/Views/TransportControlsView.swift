@@ -11,7 +11,7 @@ struct TransportControlsView: View {
     /// The export's suggested file name, without extension.
     var exportName: String
     @ObservedObject var engine: PlaybackEngine
-    @State private var availableAudioUnits: [AVAudioUnitComponent] = []
+    @ObservedObject private var soundSettings = SoundSettings.shared
     @State private var pluginWindowController: PluginWindowController?
     @State private var isScrubbing = false
     @State private var scrubberValue: TimeInterval = 0
@@ -77,6 +77,18 @@ struct TransportControlsView: View {
                 .toggleStyle(.button)
                 .help("Drone — a continuous bagpipe drone underneath the melody (needs a soundfont with a drone sample, like the bundled PipeDrones.sf2)")
 
+                // HIG: a slider shows its range with icons, like Music's.
+                Slider(value: $soundSettings.volume, in: 0...1) {
+                    Text("Volume")
+                } minimumValueLabel: {
+                    Image(systemName: "speaker.fill").foregroundStyle(.secondary)
+                } maximumValueLabel: {
+                    Image(systemName: "speaker.wave.3.fill").foregroundStyle(.secondary)
+                }
+                .labelsHidden()
+                .frame(width: 150)
+                .accessibilityLabel("Volume")
+
                 Spacer()
 
                 Menu {
@@ -139,80 +151,36 @@ struct TransportControlsView: View {
                 }
             }
 
-            LabeledContent("Volume") {
-                Slider(value: $engine.volume, in: 0...1)
-            }
-
             LabeledContent("Instrument") {
                 HStack(spacing: 6) {
-                    Picker("", selection: $engine.instrumentProgram) {
-                        if !engine.customSoundFontPresets.isEmpty {
-                            ForEach(engine.customSoundFontPresets, id: \.program) { preset in
-                                Text(preset.name).tag(preset.program)
-                            }
-                        } else {
-                            ForEach(GeneralMIDI.names.indices, id: \.self) { program in
-                                Text(GeneralMIDI.names[program]).tag(program)
-                            }
+                    if case .plugin = soundSettings.source {
+                        // A plugin's sounds are chosen in its own window,
+                        // separately for each tab.
+                        Text(engine.hostedComponent?.name ?? "Loading plugin…")
+                            .foregroundStyle(.secondary)
+                        if engine.isLoadingAudioUnit {
+                            ProgressView().controlSize(.small)
                         }
-                    }
-                    .labelsHidden()
-                    .disabled(engine.hostedComponent != nil)
-
-                    Button {
-                        presentSoundFontPanel()
-                    } label: {
-                        Image(systemName: "folder")
-                    }
-                    .disabled(engine.hostedComponent != nil)
-                    .help("Load a custom SoundFont (.sf2) or DLS file")
-                }
-            }
-
-            if let soundFontURL = engine.customSoundFontURL, engine.hostedComponent == nil {
-                HStack {
-                    Text("Using SoundFont: \(soundFontURL.lastPathComponent)")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    Button("Use Built-in General MIDI") {
-                        SoundSettings.shared.source = .builtIn
-                    }
-                    .font(.caption)
-                }
-            }
-
-            LabeledContent("Plugin") {
-                HStack(spacing: 6) {
-                    Menu(engine.hostedComponent?.name ?? "None (use SoundFont above)") {
-                        Button("None (use SoundFont above)") {
-                            SoundSettings.shared.source = .builtIn
-                        }
-                        if !availableAudioUnits.isEmpty {
-                            Divider()
-                            ForEach(Array(availableAudioUnits.enumerated()), id: \.offset) { _, component in
-                                Button("\(component.name) — \(component.manufacturerName)") {
-                                    SoundSettings.shared.source = .plugin(PluginID(component))
+                        Button("Edit Plugin…") { showPluginWindow() }
+                            .disabled(engine.hostedComponent == nil)
+                    } else {
+                        Picker("", selection: $engine.instrumentProgram) {
+                            if !engine.customSoundFontPresets.isEmpty {
+                                ForEach(engine.customSoundFontPresets, id: \.program) { preset in
+                                    Text(preset.name).tag(preset.program)
+                                }
+                            } else {
+                                ForEach(GeneralMIDI.names.indices, id: \.self) { program in
+                                    Text(GeneralMIDI.names[program]).tag(program)
                                 }
                             }
                         }
-                    }
-                    if engine.isLoadingAudioUnit {
-                        ProgressView()
-                            .controlSize(.small)
-                    }
-                    if engine.hostedComponent != nil {
-                        Button("Show Plugin Window") {
-                            showPluginWindow()
-                        }
+                        .labelsHidden()
                     }
                 }
             }
             }
             .disabled(engine.isExporting)
-        }
-        .onAppear {
-            availableAudioUnits = AudioUnitCatalog.availableInstruments()
         }
         .alert(
             "Export failed",
@@ -262,16 +230,6 @@ struct TransportControlsView: View {
                 exportErrorMessage = error.localizedDescription
             }
         }
-    }
-
-    private func presentSoundFontPanel() {
-        let panel = NSOpenPanel()
-        panel.allowedContentTypes = ["sf2", "dls"].compactMap { UTType(filenameExtension: $0) }
-        panel.allowsMultipleSelection = false
-        panel.canChooseDirectories = false
-        panel.canChooseFiles = true
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        SoundSettings.shared.source = .soundFont(path: url.path)
     }
 
     // A densely-ornamented slow air can genuinely need a much slower feel

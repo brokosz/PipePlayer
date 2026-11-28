@@ -9,10 +9,12 @@ final class Updater: ObservableObject {
     @Published private(set) var canCheckForUpdates = false
     private let controller: SPUStandardUpdaterController
     private var observation: AnyCancellable?
+    private var started = false
 
     init() {
         let start = Self.shouldStart(info: Bundle.main.infoDictionary)
         controller = SPUStandardUpdaterController(startingUpdater: start, updaterDelegate: nil, userDriverDelegate: nil)
+        started = start
         guard start else { return }
         observation = controller.updater.publisher(for: \.canCheckForUpdates)
             .receive(on: DispatchQueue.main)
@@ -23,6 +25,16 @@ final class Updater: ObservableObject {
         guard let feed = info?["SUFeedURL"] as? String, !feed.isEmpty,
               let key = info?["SUPublicEDKey"] as? String, !key.isEmpty else { return false }
         return true
+    }
+
+    /// Sparkle's own setting; off and inert when the updater isn't running.
+    var automaticallyChecksForUpdates: Bool {
+        get { started && controller.updater.automaticallyChecksForUpdates }
+        set {
+            guard started else { return }
+            objectWillChange.send()
+            controller.updater.automaticallyChecksForUpdates = newValue
+        }
     }
 
     func checkForUpdates() {

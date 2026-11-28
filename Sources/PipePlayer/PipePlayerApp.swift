@@ -33,6 +33,10 @@ struct PipePlayerApp: App {
                 CloseTuneMenuCommand()
             }
         }
+
+        Settings {
+            SettingsView(updater: updater)
+        }
     }
 }
 

@@ -1,0 +1,141 @@
+import AVFoundation
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// Whether macOS reopens PipePlayer's tabs at launch. Backed by the app's
+/// own `NSQuitAlwaysKeepsWindows`, which overrides the system-wide
+/// "Close windows when quitting an application" for this app only.
+struct ReopenTabs {
+    static let key = "NSQuitAlwaysKeepsWindows"
+    let defaults: UserDefaults
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+    }
+
+    var isEnabled: Bool {
+        get { defaults.object(forKey: Self.key) as? Bool ?? true }
+        nonmutating set { defaults.set(newValue, forKey: Self.key) }
+    }
+}
+
+/// PipePlayer → Settings… (⌘,)
+struct SettingsView: View {
+    @ObservedObject var updater: Updater
+
+    var body: some View {
+        TabView {
+            SoundSettingsTab()
+                .tabItem { Label("Sound", systemImage: "speaker.wave.2") }
+            GeneralSettingsTab(updater: updater)
+                .tabItem { Label("General", systemImage: "gearshape") }
+        }
+        .frame(width: 460)
+    }
+}
+
+private struct SoundSettingsTab: View {
+    @ObservedObject private var settings = SoundSettings.shared
+    @State private var plugins: [AVAudioUnitComponent] = []
+
+    private enum Kind: Hashable { case builtIn, soundFont, plugin }
+
+    private var kind: Kind {
+        switch settings.source {
+        case .builtIn: return .builtIn
+        case .soundFont: return .soundFont
+        case .plugin: return .plugin
+        }
+    }
+
+    var body: some View {
+        Form {
+            Picker("Sound source", selection: Binding(get: { kind }, set: choose)) {
+                Text("Built-in").tag(Kind.builtIn)
+                Text("SoundFont").tag(Kind.soundFont)
+                Text("Plugin").tag(Kind.plugin)
+            }
+            .pickerStyle(.radioGroup)
+
+            switch settings.source {
+            case .builtIn:
+                Text("Apple's General MIDI sounds, built into macOS.")
+                    .foregroundStyle(.secondary)
+            case .soundFont(let path):
+                LabeledContent("SoundFont") {
+                    HStack {
+                        Text((path as NSString).lastPathComponent)
+                            .lineLimit(1).truncationMode(.middle)
+                        Button("Choose…") { chooseSoundFont() }
+                    }
+                }
+            case .plugin(let id):
+                LabeledContent("Plugin") {
+                    Menu(id.name) { pluginItems }
+                        .fixedSize()
+                }
+            }
+
+            if let problem = settings.problem {
+                Text(problem)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Slider(value: $settings.droneLevel, in: 0...1) { Text("Drone level") }
+            Slider(value: $settings.harmonyLevel, in: 0...1) { Text("Harmony level") }
+        }
+        .padding(20)
+        .onAppear { plugins = AudioUnitCatalog.availableInstruments() }
+    }
+
+    @ViewBuilder private var pluginItems: some View {
+        if plugins.isEmpty {
+            Text("No instrument plugins installed")
+        }
+        ForEach(Array(plugins.enumerated()), id: \.offset) { _, component in
+            Button("\(component.name) — \(component.manufacturerName)") {
+                settings.source = .plugin(PluginID(component))
+            }
+        }
+    }
+
+    private func choose(_ kind: Kind) {
+        guard kind != self.kind else { return }
+        switch kind {
+        case .builtIn:
+            settings.source = .builtIn
+        case .soundFont:
+            chooseSoundFont()
+        case .plugin:
+            if let first = plugins.first { settings.source = .plugin(PluginID(first)) }
+        }
+    }
+
+    private func chooseSoundFont() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = ["sf2", "dls"].compactMap { UTType(filenameExtension: $0) }
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        settings.source = .soundFont(path: url.path)
+    }
+}
+
+private struct GeneralSettingsTab: View {
+    @ObservedObject var updater: Updater
+    @State private var reopenTabs = ReopenTabs().isEnabled
+
+    var body: some View {
+        Form {
+            Toggle("Reopen tabs at launch", isOn: $reopenTabs)
+                .onChange(of: reopenTabs) { ReopenTabs().isEnabled = $0 }
+            Toggle("Check for updates automatically", isOn: Binding(
+                get: { updater.automaticallyChecksForUpdates },
+                set: { updater.automaticallyChecksForUpdates = $0 }
+            ))
+            .disabled(!updater.canCheckForUpdates && !updater.automaticallyChecksForUpdates)
+        }
+        .padding(20)
+    }
+}

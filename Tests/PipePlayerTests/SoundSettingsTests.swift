@@ -80,4 +80,15 @@ struct SoundSettingsTests {
         s.source = .builtIn
         #expect(s.problem == nil)
     }
+
+    @Test func reopenTabsDefaultsOnAndPersists() {
+        let d = Self.scratch()
+        let reopen = ReopenTabs(defaults: d)
+        #expect(reopen.isEnabled)
+        reopen.isEnabled = false
+        #expect(d.object(forKey: "NSQuitAlwaysKeepsWindows") as? Bool == false)
+        #expect(!ReopenTabs(defaults: d).isEnabled)
+        reopen.isEnabled = true
+        #expect(d.object(forKey: "NSQuitAlwaysKeepsWindows") as? Bool == true)
+    }
 }
