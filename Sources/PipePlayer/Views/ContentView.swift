@@ -26,6 +26,8 @@ struct ContentView: View {
     // SceneStorage only takes plain scalar types.
     @SceneStorage("PipePlayer.tempoOverride") private var savedTempo: Double = 0
     @SceneStorage("PipePlayer.mutedVoices") private var savedMutes: String = ""
+    /// This tab's instrument preset; -1 until one is picked or restored.
+    @SceneStorage("PipePlayer.instrumentProgram") private var savedProgram: Int = -1
     // Bookmarks of files added as harmony, as a property-list [Data].
     @SceneStorage("PipePlayer.harmonyBookmarks") private var savedHarmonies: Data = Data()
     // An untitled set's contents (JSON) — it has no file to bookmark yet.
@@ -120,6 +122,13 @@ struct ContentView: View {
         }
         .onChange(of: savedTempo) { _ in applySavedPlaybackSettings() }
         .onChange(of: savedMutes) { _ in applySavedPlaybackSettings() }
+        // Restored scene storage arrives after onAppear, like the tune's.
+        .onChange(of: savedProgram) { program in
+            if program >= 0 && program != engine.instrumentProgram { engine.restoreInstrument(program: program) }
+        }
+        .onChange(of: engine.instrumentProgram) { program in
+            if savedProgram != program { savedProgram = program }
+        }
         .onChange(of: appState.currentURL) { url in
             tuneBookmark = url.flatMap { try? $0.bookmarkData() }
             if url == nil {

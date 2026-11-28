@@ -397,6 +397,21 @@ struct PlaybackEngineTests {
         #expect(b.appliedSource == .builtIn)
     }
 
+    @Test func restoredPresetOutsideTheFontFallsBackToFirst() {
+        #expect(PlaybackEngine.restoredProgram(99, presets: [5, 9]) == 5)
+        #expect(PlaybackEngine.restoredProgram(9, presets: [5, 9]) == 9)
+        // Built-in General MIDI has no preset list: any GM program stands.
+        #expect(PlaybackEngine.restoredProgram(22, presets: []) == 22)
+    }
+
+    @Test func restoringAPresetDoesNotChangeLastPicked() {
+        let engine = PlaybackEngine(settings: SoundSettings(defaults: SoundSettingsTests.scratch()))
+        engine.instrumentProgram = 109
+        engine.restoreInstrument(program: 22)
+        #expect(engine.instrumentProgram == 22)
+        #expect(UserDefaults.standard.integer(forKey: "PipePlayer.instrumentProgram") == 109)
+    }
+
     @Test func levelsComeFromSettings() {
         let settings = SoundSettings(defaults: SoundSettingsTests.scratch())
         settings.harmonyLevel = 0.5

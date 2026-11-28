@@ -153,7 +153,10 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
     @Published var instrumentProgram = GeneralMIDI.defaultProgram {
         didSet {
             loadInstrument(program: instrumentProgram)
-            UserDefaults.standard.set(instrumentProgram, forKey: Self.instrumentProgramDefaultsKey)
+            // "Last picked" seeds new tabs; a restored tab isn't a pick.
+            if !isRestoringInstrument {
+                UserDefaults.standard.set(instrumentProgram, forKey: Self.instrumentProgramDefaultsKey)
+            }
         }
     }
     /// When set, this file is used instead of the system DLS bank — lets the
@@ -262,6 +265,23 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
             self.harmonyLevel = level
             self.rebuildEvents(preservingPosition: true)
         }.store(in: &settingsObservations)
+    }
+
+    private var isRestoringInstrument = false
+
+    /// Puts back a restored tab's instrument. A preset the current
+    /// SoundFont doesn't have falls back to its first one rather than
+    /// silence.
+    func restoreInstrument(program: Int) {
+        let program = Self.restoredProgram(program, presets: customSoundFontPresets.map(\.program))
+        guard (0...127).contains(program) else { return }
+        isRestoringInstrument = true
+        defer { isRestoringInstrument = false }
+        instrumentProgram = program
+    }
+
+    static func restoredProgram(_ program: Int, presets: [Int]) -> Int {
+        presets.isEmpty || presets.contains(program) ? program : presets[0]
     }
 
     private static func velocity(atLevel level: Double) -> UInt8 {
