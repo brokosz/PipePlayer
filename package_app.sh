@@ -6,7 +6,8 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 APP_NAME="PipePlayer"
-BUNDLE_ID="com.brokosz.pipeplayer"
+# Overridable only for testing updates without touching the real app's settings.
+BUNDLE_ID="${PIPEPLAYER_BUNDLE_ID:-com.brokosz.pipeplayer}"
 # Overridable so the release workflow can stamp the actual tag version
 # (e.g. PIPEPLAYER_VERSION=1.2.0 ./package_app.sh). Locally it defaults to
 # the newest tag, so a dev build doesn't look years behind to Sparkle.
@@ -15,7 +16,7 @@ VERSION="${PIPEPLAYER_VERSION:-${DEFAULT_VERSION:-1.0}}"
 # Sparkle: where updates are announced, and the public half of the EdDSA
 # key every update must be signed with (private half: Brad's Keychain and
 # the SPARKLE_ED_PRIVATE_KEY secret).
-SPARKLE_FEED_URL="https://github.com/brokosz/PipePlayer/releases/latest/download/appcast.xml"
+SPARKLE_FEED_URL="${PIPEPLAYER_FEED_URL:-https://github.com/brokosz/PipePlayer/releases/latest/download/appcast.xml}"
 SPARKLE_PUBLIC_KEY="67Eke9Tf7hvXUekuLdY7vIE4LzMiYLXJyTEssxfk+jM="
 
 swift build -c release
