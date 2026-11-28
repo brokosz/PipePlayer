@@ -1,8 +1,8 @@
 import SwiftUI
 
 /// A set's tunes, in play order — shown only in a tab holding a set.
-/// Clicking a row jumps to that tune; rows drag to reorder; + adds tunes
-/// and − removes the selected one.
+/// Selecting a row jumps to that tune; rows drag to reorder; + adds tunes;
+/// −, Delete or the context menu removes one.
 struct SetListView: View {
     @ObservedObject var appState: AppState
     @ObservedObject var engine: PlaybackEngine
@@ -15,11 +15,9 @@ struct SetListView: View {
                 ForEach(Array(entries.enumerated()), id: \.element.id) { number, entry in
                     row(number: number + 1, entry: entry)
                         .tag(entry.id)
-                        .contentShape(Rectangle())
-                        // Every click jumps, even on the row already
-                        // selected; selection itself only picks what − removes.
-                        .simultaneousGesture(TapGesture().onEnded { jump(to: entry.id) })
                         .contextMenu {
+                            Button("Remove from Set") { remove(entry.id) }
+                            Divider()
                             Button("Add Harmony…") {
                                 appState.addHarmony(urls: AppState.chooseSetTuneFiles(), toEntry: entry.id)
                             }
@@ -37,6 +35,13 @@ struct SetListView: View {
                 .onMove { appState.moveSetEntries(from: $0, to: $1) }
             }
             .listStyle(.bordered(alternatesRowBackgrounds: true))
+            // Selecting a row jumps to that tune. No tap gesture on the rows:
+            // on macOS one stops the List from selecting, which killed the
+            // highlight, − and Delete.
+            .onChange(of: selection) { id in
+                if let id { jump(to: id) }
+            }
+            .onDeleteCommand { if let selection { remove(selection) } }
             // At least a few rows; grows with the window.
             .frame(minHeight: min(max(CGFloat(entries.count), 2) * 24 + 8, 128), maxHeight: .infinity)
             .overlay {
@@ -55,8 +60,7 @@ struct SetListView: View {
                 .help("Add tunes to the set")
                 Divider().frame(height: 16)
                 Button {
-                    if let selection { appState.removeFromSet(id: selection) }
-                    selection = nil
+                    if let selection { remove(selection) }
                 } label: {
                     Image(systemName: "minus").frame(width: 24, height: 20)
                 }
@@ -67,6 +71,11 @@ struct SetListView: View {
             .buttonStyle(.borderless)
             .padding(.top, 4)
         }
+    }
+
+    private func remove(_ id: UUID) {
+        if selection == id { selection = nil }
+        appState.removeFromSet(id: id)
     }
 
     private func jump(to id: UUID) {
