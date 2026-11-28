@@ -48,7 +48,8 @@ the first paragraph out of the notes. [The release workflow](.github/workflows/r
 refuses a tag that breaks either rule, before building anything.
 
 The workflow builds `PipePlayer.app` with the tag version as
-`CFBundleVersion`, zips it, signs the zip for Sparkle with the
+`CFBundleVersion`, signs it with the Developer ID cert, notarizes and staples
+it, zips it, signs the zip for Sparkle with the
 `SPARKLE_ED_PRIVATE_KEY` secret (checked against the `SUPublicEDKey` in the
 app), writes `appcast.xml`, and publishes the zip, the appcast and the notes
 to Releases. Installed copies read
@@ -60,9 +61,26 @@ The Sparkle private key also lives in Brad's login Keychain
 (`generate_keys` in `.build/artifacts/sparkle/Sparkle/bin/` prints the
 public half). Lose both copies and installed apps can't be updated again.
 
-Releases are ad-hoc signed and not notarized, since there's no paid Apple
-Developer account behind this. Gatekeeper flags a fresh download on first
-launch; Control-click → Open gets past it once.
+### Signing
+
+`package_app.sh` signs ad-hoc unless `PIPEPLAYER_SIGN_IDENTITY` names a
+Developer ID Application identity. Then it signs inside-out (Sparkle's
+helpers, the framework, the app) with the hardened runtime, and gives the app
+`Resources/PipePlayer.entitlements`. That file turns off library validation,
+since Audio Unit plugins from other developers load in-process.
+
+The release workflow needs these secrets:
+
+| Secret | What |
+|---|---|
+| `DEVELOPER_ID_P12` | base64 of the Developer ID Application `.p12` (cert + private key) |
+| `DEVELOPER_ID_P12_PASSWORD` | its export password |
+| `NOTARY_KEY_P8` | App Store Connect API key `.p8`, raw or base64 |
+| `NOTARY_KEY_ID` | that key's ID |
+| `NOTARY_ISSUER_ID` | the team's issuer ID |
+
+The cert and the `.p12` also live in Brad's login Keychain. The cert expires
+five years after it was issued; renew it before then.
 
 ## Format notes
 

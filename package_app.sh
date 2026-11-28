@@ -18,6 +18,10 @@ VERSION="${PIPEPLAYER_VERSION:-${DEFAULT_VERSION:-1.0}}"
 # the SPARKLE_ED_PRIVATE_KEY secret).
 SPARKLE_FEED_URL="${PIPEPLAYER_FEED_URL:-https://github.com/brokosz/PipePlayer/releases/latest/download/appcast.xml}"
 SPARKLE_PUBLIC_KEY="67Eke9Tf7hvXUekuLdY7vIE4LzMiYLXJyTEssxfk+jM="
+# Code signing identity. "-" (the default) is ad-hoc, fine for local builds;
+# the release workflow passes the Developer ID Application identity, e.g.
+# PIPEPLAYER_SIGN_IDENTITY="Developer ID Application: BRADLEY ALAN ROKOSZ (Y3452Q6ZZ5)".
+SIGN_IDENTITY="${PIPEPLAYER_SIGN_IDENTITY:--}"
 
 swift build -c release
 
@@ -218,8 +222,23 @@ PLIST
 # source file in Resources/ is always already clean.
 xattr -cr "${DIST_APP}"
 
-# Ad-hoc sign so Gatekeeper doesn't flag a locally-built, unsigned app.
-codesign --force --deep --sign - "${DIST_APP}"
+if [ "${SIGN_IDENTITY}" = "-" ]; then
+    # Ad-hoc sign so a locally-built app runs at all.
+    codesign --force --deep --sign - "${DIST_APP}"
+else
+    # Developer ID: sign inside-out (--deep is unreliable for nested code),
+    # hardened runtime and a secure timestamp on everything, as notarization
+    # requires. Sparkle's nested helpers per Sparkle's own signing docs.
+    SPARKLE="${DIST_APP}/Contents/Frameworks/Sparkle.framework"
+    sign() { codesign --force --timestamp --options runtime --sign "${SIGN_IDENTITY}" "$@"; }
+    sign "${SPARKLE}/Versions/B/XPCServices/Installer.xpc"
+    sign --preserve-metadata=entitlements "${SPARKLE}/Versions/B/XPCServices/Downloader.xpc"
+    sign "${SPARKLE}/Versions/B/Autoupdate"
+    sign "${SPARKLE}/Versions/B/Updater.app"
+    sign "${SPARKLE}"
+    sign --entitlements "Resources/PipePlayer.entitlements" "${DIST_APP}"
+fi
+codesign --verify --deep --strict "${DIST_APP}"
 
 FINAL_DIST_APP="dist/${APP_NAME}.app"
 rm -rf "dist"
