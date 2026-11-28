@@ -34,13 +34,16 @@ struct SettingsView: View {
     }
 }
 
+/// The source picker's three choices. File-level, and the picker's setter
+/// is a closure rather than a method reference: Swift 6.1 (Xcode 16.4, the
+/// release runner) crashes generating code for the nested-enum form.
+private enum SoundSourceKind: Hashable { case builtIn, soundFont, plugin }
+
 private struct SoundSettingsTab: View {
     @ObservedObject private var settings = SoundSettings.shared
     @State private var plugins: [AVAudioUnitComponent] = []
 
-    private enum Kind: Hashable { case builtIn, soundFont, plugin }
-
-    private var kind: Kind {
+    private var kind: SoundSourceKind {
         switch settings.source {
         case .builtIn: return .builtIn
         case .soundFont: return .soundFont
@@ -50,10 +53,10 @@ private struct SoundSettingsTab: View {
 
     var body: some View {
         Form {
-            Picker("Sound source", selection: Binding(get: { kind }, set: choose)) {
-                Text("Built-in").tag(Kind.builtIn)
-                Text("SoundFont").tag(Kind.soundFont)
-                Text("Plugin").tag(Kind.plugin)
+            Picker("Sound source", selection: Binding(get: { kind }, set: { choose($0) })) {
+                Text("Built-in").tag(SoundSourceKind.builtIn)
+                Text("SoundFont").tag(SoundSourceKind.soundFont)
+                Text("Plugin").tag(SoundSourceKind.plugin)
                     .disabled(plugins.isEmpty)
             }
             .pickerStyle(.radioGroup)
@@ -106,7 +109,7 @@ private struct SoundSettingsTab: View {
         }
     }
 
-    private func choose(_ kind: Kind) {
+    private func choose(_ kind: SoundSourceKind) {
         guard kind != self.kind else { return }
         switch kind {
         case .builtIn:
