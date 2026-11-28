@@ -57,9 +57,7 @@ to Releases. Installed copies read
 feed. Running the workflow manually from the Actions tab uploads the build
 as a workflow artifact instead.
 
-The Sparkle private key also lives in Brad's login Keychain
-(`generate_keys` in `.build/artifacts/sparkle/Sparkle/bin/` prints the
-public half). Lose both copies and installed apps can't be updated again.
+Lose the Sparkle private key and installed apps can't be updated again.
 
 ### Signing
 
@@ -79,8 +77,7 @@ The release workflow needs these secrets:
 | `NOTARY_KEY_ID` | that key's ID |
 | `NOTARY_ISSUER_ID` | the team's issuer ID |
 
-The cert and the `.p12` also live in Brad's login Keychain. The cert expires
-five years after it was issued; renew it before then.
+A Developer ID cert lasts five years; renew it before it expires.
 
 ## Format notes
 
