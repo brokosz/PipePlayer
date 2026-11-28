@@ -11,7 +11,7 @@ BUNDLE_ID="${PIPEPLAYER_BUNDLE_ID:-com.brokosz.pipeplayer}"
 # Overridable so the release workflow can stamp the actual tag version
 # (e.g. PIPEPLAYER_VERSION=1.2.0 ./package_app.sh). Locally it defaults to
 # the newest tag, so a dev build doesn't look years behind to Sparkle.
-DEFAULT_VERSION="$(git describe --tags --abbrev=0 2>/dev/null | sed 's/^v//')"
+DEFAULT_VERSION="$( (git describe --tags --abbrev=0 2>/dev/null || true) | sed 's/^v//')"
 VERSION="${PIPEPLAYER_VERSION:-${DEFAULT_VERSION:-1.0}}"
 # Sparkle: where updates are announced, and the public half of the EdDSA
 # key every update must be signed with (private half: Brad's Keychain and
