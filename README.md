@@ -29,7 +29,8 @@ a transcription for mistakes, or send someone a recording.
   checkbox per part
 - Exports to WAV, AAC, or MP4 using your current instrument and settings
 - Uses Apple's built-in instrument bank, a SoundFont you supply, or any
-  virtual instrument installed on your Mac
+  virtual instrument installed on your Mac, picked once in Settings (⌘,);
+  each tab can still use its own instrument
 - Can act as a MIDI source for a DAW, notation app, or hardware synth,
   in sync with playback
 
