@@ -3,6 +3,7 @@ import SwiftUI
 @main
 struct PipePlayerApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
+    @StateObject private var updater = Updater()
 
     init() {
         ExternalOpens.markLaunched()
@@ -18,6 +19,9 @@ struct PipePlayerApp: App {
         // making a window of its own for each one.
         .handlesExternalEvents(matching: [])
         .commands {
+            CommandGroup(after: .appInfo) {
+                CheckForUpdatesCommand(updater: updater)
+            }
             CommandGroup(replacing: .newItem) {
                 AppMenuCommands()
             }
