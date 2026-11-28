@@ -1,5 +1,6 @@
 import Foundation
 @preconcurrency import AVFoundation
+import Combine
 import AudioToolbox
 import CoreAudioKit
 import AppKit
@@ -191,7 +192,8 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
     // underneath the whole tune, so it needs to sit back in the mix rather
     // than match the chanter's own loudness. Was 50% (half), but that read
     // as too quiet against a real chanter/drone soundfont.
-    private static let droneVelocity: UInt8 = UInt8(Double(MIDIEventBuilder.defaultVelocity) * 0.7)
+    /// From Settings' drone level; read on the scheduler's queue.
+    private var droneVelocity: UInt8 = UInt8(Double(MIDIEventBuilder.defaultVelocity) * 0.7)
 
     private let engine = AVAudioEngine()
     private let sampler = AVAudioUnitSampler()
@@ -222,37 +224,75 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
     // robust than only saving at specific lifecycle moments (survives a
     // crash or force-quit too).
     private static let instrumentProgramDefaultsKey = "PipePlayer.instrumentProgram"
-    private static let customSoundFontDefaultsKey = "PipePlayer.customSoundFontPath"
+    /// The app-wide sound setup this engine follows (Settings).
+    private let settings: SoundSettings
+    private var settingsObservations: Set<AnyCancellable> = []
+    /// The source this engine is actually playing through. A plugin shows
+    /// up here once it has loaded and been attached.
+    @Published private(set) var appliedSource: SoundSource = .builtIn
 
-    init() {
+    @MainActor
+    init(settings: SoundSettings = .shared) {
+        self.settings = settings
         engine.attach(sampler)
         engine.connect(sampler, to: engine.mainMixerNode, format: nil)
-        sampler.volume = volume
-        restorePersistedInstrumentSelection()
         do {
             try engine.start()
         } catch {
             print("PipePlayer: audio engine failed to start (\(error)). Local audio will be silent; MIDI-out still works.")
         }
+        apply(settings.source, isInitial: true)
+        volume = Float(settings.volume)
+        droneVelocity = Self.velocity(atLevel: settings.droneLevel)
+        harmonyLevel = settings.harmonyLevel
+
+        // Each publisher fires on subscribe too; dropFirst leaves the
+        // initial values to the lines above.
+        settings.$source.dropFirst().sink { [weak self] in self?.apply($0, isInitial: false) }
+            .store(in: &settingsObservations)
+        settings.$volume.dropFirst().sink { [weak self] in self?.volume = Float($0) }
+            .store(in: &settingsObservations)
+        settings.$droneLevel.dropFirst().sink { [weak self] level in
+            guard let self else { return }
+            self.droneVelocity = Self.velocity(atLevel: level)
+            if self.isDroneEnabled && self.state == .playing { self.stopDrone(); self.startDrone() }
+        }.store(in: &settingsObservations)
+        settings.$harmonyLevel.dropFirst().sink { [weak self] level in
+            guard let self else { return }
+            self.harmonyLevel = level
+            self.rebuildEvents(preservingPosition: true)
+        }.store(in: &settingsObservations)
     }
 
-    /// Restores the last-used instrument/SoundFont across launches. AU
-    /// hosting isn't restored here — a hosted plugin is identified by
-    /// re-enumerating installed components, which is a different, more
-    /// fragile problem than remembering a GM program number or a file path.
-    private func restorePersistedInstrumentSelection() {
-        let defaults = UserDefaults.standard
-        if let path = defaults.string(forKey: Self.customSoundFontDefaultsKey),
-           FileManager.default.fileExists(atPath: path) {
-            let url = URL(fileURLWithPath: path)
-            customSoundFontURL = url
-            customSoundFontPresets = SoundFontPresetReader.presets(at: url)
+    private static func velocity(atLevel level: Double) -> UInt8 {
+        UInt8((Double(MIDIEventBuilder.defaultVelocity) * min(max(level, 0), 1)).rounded())
+    }
+
+    /// Switches this engine to `source`. At launch the tab keeps the last
+    /// instrument picked; a change in Settings starts from the new
+    /// source's first preset. A playing tune carries on from the playhead.
+    private func apply(_ source: SoundSource, isInitial: Bool) {
+        let lastPicked = UserDefaults.standard.object(forKey: Self.instrumentProgramDefaultsKey) as? Int
+        switch source {
+        case .builtIn:
+            useBuiltInSoundBank()
+            if isInitial, let lastPicked { instrumentProgram = lastPicked }
+            appliedSource = .builtIn
+        case .soundFont(let path):
+            useCustomSoundFont(at: URL(fileURLWithPath: path))
+            if isInitial, let lastPicked, customSoundFontPresets.isEmpty || customSoundFontPresets.contains(where: { $0.program == lastPicked }) {
+                instrumentProgram = lastPicked
+            }
+            appliedSource = source
+        case .plugin(let id):
+            guard let component = AudioUnitCatalog.availableInstruments().first(where: { PluginID($0).isSameComponent(as: id) }) else {
+                useBuiltInSoundBank()
+                appliedSource = .builtIn
+                return
+            }
+            useAudioUnit(component) { [weak self] in self?.appliedSource = source }
         }
-        if let savedProgram = defaults.object(forKey: Self.instrumentProgramDefaultsKey) as? Int {
-            instrumentProgram = savedProgram // didSet -> loadInstrument(program:), using customSoundFontURL above if set
-        } else {
-            loadInstrument(program: instrumentProgram) // no saved program — still need one initial load
-        }
+        restartSchedulerIfPlaying()
     }
 
     /// Switches to a user-supplied SoundFont (.sf2) or DLS file, replacing
@@ -261,20 +301,18 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
     /// single dedicated instrument) rarely lines up with GM program 109
     /// ("Bagpipe") — the instrument picker stays enabled afterward so the
     /// user can still try other program numbers within that file.
-    func useCustomSoundFont(at url: URL) {
+    private func useCustomSoundFont(at url: URL) {
         detachHostedInstrument()
         customSoundFontURL = url
         customSoundFontPresets = SoundFontPresetReader.presets(at: url)
-        UserDefaults.standard.set(url.path, forKey: Self.customSoundFontDefaultsKey)
         instrumentProgram = customSoundFontPresets.first?.program ?? 0 // triggers loadInstrument + persists instrumentProgram via didSet
     }
 
     /// Reverts to Apple's built-in General MIDI DLS bank.
-    func useBuiltInSoundBank() {
+    private func useBuiltInSoundBank() {
         detachHostedInstrument()
         customSoundFontURL = nil
         customSoundFontPresets = []
-        UserDefaults.standard.removeObject(forKey: Self.customSoundFontDefaultsKey)
         loadInstrument(program: instrumentProgram)
     }
 
@@ -282,9 +320,10 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
     /// noticeable moment to load) and, once ready, swaps it into the audio
     /// graph as the note-receiving instrument in place of the built-in
     /// sampler. Any previously hosted AU is detached first.
-    func useAudioUnit(_ component: AVAudioUnitComponent) {
+    private func useAudioUnit(_ component: AVAudioUnitComponent, attached: @escaping () -> Void) {
         isLoadingAudioUnit = true
         let boxedComponent = UncheckedSendableBox(component)
+        let boxedAttached = UncheckedSendableBox(attached)
         AVAudioUnit.instantiate(with: component.audioComponentDescription, options: []) { avAudioUnit, error in
             let boxedResult = UncheckedSendableBox((avAudioUnit, error))
             // [weak self] captured here, at the closure that actually uses
@@ -303,6 +342,8 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
                     return
                 }
                 self.attachHostedInstrument(avAudioUnit, component: component)
+                self.restartSchedulerIfPlaying()
+                boxedAttached.value()
             }
         }
     }
@@ -426,6 +467,8 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
     // any others are harmony parts that should sit back in the mix rather
     // than match it note-for-note.
     static let harmonyVoiceVelocityScale = 0.7
+    /// From Settings' harmony level (defaults to `harmonyVoiceVelocityScale`).
+    private var harmonyLevel = PlaybackEngine.harmonyVoiceVelocityScale
     // Channels 0...14 are available for voices (one each, primary first);
     // 15 is reserved for the drone. Keeping every voice on its own channel
     // means two voices landing on the same pitch at the same time are
@@ -482,7 +525,7 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
                 let rawEvents = MIDIEventBuilder.buildEvents(for: voice.tune, tempoOverride: segment.tempo)
                 longestVoice = max(longestVoice, MIDIEventBuilder.totalDuration(of: rawEvents))
                 guard !mutedVoiceIDs.contains(voice.id) else { continue }
-                let relativeScale = index == 0 ? 1.0 : Self.harmonyVoiceVelocityScale
+                let relativeScale = index == 0 ? 1.0 : harmonyLevel
                 let channel = UInt8(min(index, Int(Self.maxVoiceChannel)))
                 var scaledEvents = Self.scaledEvents(rawEvents, velocityScale: relativeScale)
                 for i in scaledEvents.indices {
@@ -723,7 +766,7 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
     }
 
     private func startDrone() {
-        handleNoteOn(Self.droneMIDINote, Self.droneVelocity, channel: Self.droneMIDIChannel)
+        handleNoteOn(Self.droneMIDINote, self.droneVelocity, channel: Self.droneMIDIChannel)
     }
 
     private func stopDrone() {
@@ -829,7 +872,7 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
         // actually sound like with the drone on.
         var timeline = events
         if isDroneEnabled {
-            timeline.append(ScheduledMIDIEvent(time: 0, kind: .noteOn, note: Self.droneMIDINote, velocity: Self.droneVelocity, channel: Self.droneMIDIChannel))
+            timeline.append(ScheduledMIDIEvent(time: 0, kind: .noteOn, note: Self.droneMIDINote, velocity: self.droneVelocity, channel: Self.droneMIDIChannel))
             timeline.append(ScheduledMIDIEvent(time: totalDuration, kind: .noteOff, note: Self.droneMIDINote, velocity: 0, channel: Self.droneMIDIChannel))
         }
         timeline.sort { $0.time < $1.time }

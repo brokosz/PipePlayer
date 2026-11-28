@@ -176,7 +176,7 @@ struct TransportControlsView: View {
                         .foregroundStyle(.secondary)
                     Spacer()
                     Button("Use Built-in General MIDI") {
-                        engine.useBuiltInSoundBank()
+                        SoundSettings.shared.source = .builtIn
                     }
                     .font(.caption)
                 }
@@ -186,13 +186,13 @@ struct TransportControlsView: View {
                 HStack(spacing: 6) {
                     Menu(engine.hostedComponent?.name ?? "None (use SoundFont above)") {
                         Button("None (use SoundFont above)") {
-                            engine.useBuiltInSoundBank()
+                            SoundSettings.shared.source = .builtIn
                         }
                         if !availableAudioUnits.isEmpty {
                             Divider()
                             ForEach(Array(availableAudioUnits.enumerated()), id: \.offset) { _, component in
                                 Button("\(component.name) — \(component.manufacturerName)") {
-                                    engine.useAudioUnit(component)
+                                    SoundSettings.shared.source = .plugin(PluginID(component))
                                 }
                             }
                         }
@@ -271,7 +271,7 @@ struct TransportControlsView: View {
         panel.canChooseDirectories = false
         panel.canChooseFiles = true
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        engine.useCustomSoundFont(at: url)
+        SoundSettings.shared.source = .soundFont(path: url.path)
     }
 
     // A densely-ornamented slow air can genuinely need a much slower feel

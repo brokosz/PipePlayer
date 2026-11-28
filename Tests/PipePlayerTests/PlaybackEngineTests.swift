@@ -380,6 +380,52 @@ struct PlaybackEngineTests {
         #expect(result[1].velocity == 0)  // note-off untouched
     }
 
+    // MARK: - Shared sound settings
+
+    private static let systemDLS = "/System/Library/Components/CoreAudio.component/Contents/Resources/gs_instruments.dls"
+
+    @Test func everyEngineFollowsTheSharedSource() {
+        let settings = SoundSettings(defaults: SoundSettingsTests.scratch())
+        let a = PlaybackEngine(settings: settings)
+        let b = PlaybackEngine(settings: settings)
+        #expect(a.appliedSource == .builtIn)
+        settings.source = .soundFont(path: Self.systemDLS)
+        #expect(a.appliedSource == .soundFont(path: Self.systemDLS))
+        #expect(b.appliedSource == .soundFont(path: Self.systemDLS))
+        settings.source = .builtIn
+        #expect(a.appliedSource == .builtIn)
+        #expect(b.appliedSource == .builtIn)
+    }
+
+    @Test func levelsComeFromSettings() {
+        let settings = SoundSettings(defaults: SoundSettingsTests.scratch())
+        settings.harmonyLevel = 0.5
+        let engine = PlaybackEngine(settings: settings)
+        func oneNote(_ id: String, _ pitch: Pitch) -> Voice {
+            Voice(id: id, name: id, tune: Tune(title: "T", composer: nil, tempo: 90, timeSignature: "4/4",
+                parts: [TunePart(measures: [Measure(notes: [NoteEvent(pitch: pitch, duration: 1, embellishment: nil)])])]))
+        }
+        engine.load(voices: [oneNote("melody", .highA), oneNote("harm", .lowA)])
+        let harmony = { engine.events.first { $0.kind == .noteOn && $0.note == Pitch.lowA.rawValue }?.velocity }
+        #expect(harmony() == UInt8((Double(MIDIEventBuilder.defaultVelocity) * 0.5).rounded()))
+        settings.harmonyLevel = 0.2
+        #expect(harmony() == UInt8((Double(MIDIEventBuilder.defaultVelocity) * 0.2).rounded()))
+        settings.volume = 0.3
+        #expect(engine.volume == 0.3)
+    }
+
+    @Test func changingSourceWhilePlayingRestartsFromThePlayhead() {
+        let settings = SoundSettings(defaults: SoundSettingsTests.scratch())
+        let engine = PlaybackEngine(settings: settings)
+        engine.load(voices: [twoPartVoice()])
+        engine.play()
+        engine.seek(to: 1)
+        settings.source = .soundFont(path: Self.systemDLS)
+        #expect(engine.state == .playing)
+        #expect(abs(engine.currentTime - 1) < 0.2)
+        engine.stop()
+    }
+
     @Test func primaryVoicePlaysAtFullVelocityRegardlessOfVoiceCount() {
         // Primary (voices[0]) always plays at its own full velocity, no
         // matter how many voices are loaded — an earlier version also

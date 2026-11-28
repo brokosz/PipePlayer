@@ -7,6 +7,9 @@ struct PipePlayerApp: App {
 
     init() {
         ExternalOpens.markLaunched()
+        // Before any tab's engine reads it: a missing plugin or SoundFont
+        // falls back to the built-in sound, and Settings says why.
+        SoundSettings.shared.validateAtLaunch()
     }
 
     var body: some Scene {
