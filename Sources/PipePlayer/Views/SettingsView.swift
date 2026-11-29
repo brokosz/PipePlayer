@@ -72,11 +72,8 @@ private struct SoundSettingsTab: View {
                     .foregroundStyle(.secondary)
             case .soundFont(let path):
                 LabeledContent("SoundFont") {
-                    HStack {
-                        Text((path as NSString).lastPathComponent)
-                            .lineLimit(1).truncationMode(.middle)
-                        Button("Choose…") { chooseSoundFont() }
-                    }
+                    Menu((path as NSString).lastPathComponent) { soundFontItems(current: path) }
+                        .fixedSize()
                 }
             case .plugin(let id):
                 LabeledContent("Plugin") {
@@ -109,13 +106,34 @@ private struct SoundSettingsTab: View {
         }
     }
 
+    @ViewBuilder private func soundFontItems(current: String) -> some View {
+        ForEach(settings.recentSoundFonts, id: \.self) { path in
+            Toggle((path as NSString).lastPathComponent, isOn: Binding(
+                get: { path == current },
+                set: { _ in settings.source = .soundFont(path: path) }
+            ))
+        }
+        Divider()
+        Button("Choose…") { chooseSoundFont() }
+        Button("Show in Finder") {
+            NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: current)])
+        }
+        if settings.recentSoundFonts.count > 1 {
+            Button("Clear Menu") { settings.clearRecentSoundFonts() }
+        }
+    }
+
     private func choose(_ kind: SoundSourceKind) {
         guard kind != self.kind else { return }
         switch kind {
         case .builtIn:
             settings.source = .builtIn
         case .soundFont:
-            chooseSoundFont()
+            if let recent = settings.recentSoundFonts.first {
+                settings.source = .soundFont(path: recent)
+            } else {
+                chooseSoundFont()
+            }
         case .plugin:
             if let first = plugins.first { settings.source = .plugin(PluginID(first)) }
         }
@@ -126,8 +144,13 @@ private struct SoundSettingsTab: View {
         panel.allowedContentTypes = ["sf2", "dls"].compactMap { UTType(filenameExtension: $0) }
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
+        panel.directoryURL = SoundFontLibrary.folder
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        settings.source = .soundFont(path: url.path)
+        do {
+            settings.source = .soundFont(path: try SoundFontLibrary.install(url).path)
+        } catch {
+            settings.reportProblem("Couldn't copy “\(url.lastPathComponent)” to ~/Library/SoundFonts: \(error.localizedDescription)")
+        }
     }
 }
 

@@ -356,6 +356,41 @@ final class AppState: ObservableObject {
         do { try saveSet(to: url) } catch { errorMessage = error.localizedDescription }
     }
 
+    /// Writes the set and all its tunes and harmonies to a zip: one folder,
+    /// files side by side, so whoever unzips it can open the set as is.
+    func exportSetAsZip(to zipURL: URL) throws {
+        guard let set = setList else { return }
+        let fm = FileManager.default
+        let staging = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? fm.removeItem(at: staging) }
+        let folder = staging.appendingPathComponent(zipURL.deletingPathExtension().lastPathComponent)
+        let missing = try set.package(into: folder, relativeTo: currentURL)
+
+        try? fm.removeItem(at: zipURL)
+        let ditto = Process()
+        ditto.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
+        ditto.arguments = ["-c", "-k", "--sequesterRsrc", "--keepParent", folder.path, zipURL.path]
+        try ditto.run()
+        ditto.waitUntilExit()
+        guard ditto.terminationStatus == 0 else {
+            throw CocoaError(.fileWriteUnknown, userInfo: [NSFilePathErrorKey: zipURL.path])
+        }
+        if !missing.isEmpty {
+            errorMessage = "Exported without these, which couldn't be found: \(missing.joined(separator: ", "))"
+        }
+    }
+
+    /// Asks where to save the zip, then exports the set there.
+    func chooseLocationAndExportSetAsZip() {
+        guard let set = setList else { return }
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.zip]
+        panel.nameFieldStringValue = "\(set.name).zip"
+        panel.directoryURL = currentURL?.deletingLastPathComponent()
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do { try exportSetAsZip(to: url) } catch { errorMessage = error.localizedDescription }
+    }
+
     /// The segment an entry plays as, or nil when it has a problem.
     func segmentIndex(ofEntry id: UUID) -> Int? {
         segmentEntryIDs.firstIndex(of: id)

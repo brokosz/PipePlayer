@@ -45,12 +45,15 @@ final class SoundSettings: ObservableObject {
     static let droneLevelKey = "PipePlayer.droneLevel"
     static let harmonyLevelKey = "PipePlayer.harmonyLevel"
     static let volumeKey = "PipePlayer.volume"
+    static let recentSoundFontsKey = "PipePlayer.recentSoundFonts"
+    static let maxRecentSoundFonts = 10
     /// Where the SoundFont choice lived before Settings existed.
     static let legacySoundFontKey = "PipePlayer.customSoundFontPath"
 
     @Published var source: SoundSource {
         didSet {
             problem = nil
+            if case .soundFont(let path) = source { rememberSoundFont(path) }
             // A launch fallback is temporary: the saved choice comes back
             // once its drive is mounted or its plugin reinstalled.
             guard !isFallingBack else { return }
@@ -61,6 +64,8 @@ final class SoundSettings: ObservableObject {
     @Published var droneLevel: Double { didSet { defaults.set(droneLevel, forKey: Self.droneLevelKey) } }
     @Published var harmonyLevel: Double { didSet { defaults.set(harmonyLevel, forKey: Self.harmonyLevelKey) } }
     @Published var volume: Double { didSet { defaults.set(volume, forKey: Self.volumeKey) } }
+    /// SoundFonts chosen before, newest first, for the Settings menu.
+    @Published private(set) var recentSoundFonts: [String] = []
     /// Why the saved source couldn't be used at launch, until another is chosen.
     @Published private(set) var problem: String?
 
@@ -89,10 +94,27 @@ final class SoundSettings: ObservableObject {
         harmonyLevel = defaults.object(forKey: Self.harmonyLevelKey) as? Double ?? 0.7
         volume = defaults.object(forKey: Self.volumeKey) as? Double ?? 0.8
 
+        recentSoundFonts = (defaults.stringArray(forKey: Self.recentSoundFontsKey) ?? []).filter(fileExists)
+        if case .soundFont(let path) = source, fileExists(path) { rememberSoundFont(path) }
+
         if defaults.object(forKey: Self.legacySoundFontKey) != nil {
             if let data = try? JSONEncoder().encode(source) { defaults.set(data, forKey: Self.sourceKey) }
             defaults.removeObject(forKey: Self.legacySoundFontKey)
         }
+    }
+
+    private func rememberSoundFont(_ path: String) {
+        var list = recentSoundFonts.filter { $0 != path }
+        list.insert(path, at: 0)
+        if list.count > Self.maxRecentSoundFonts { list.removeLast(list.count - Self.maxRecentSoundFonts) }
+        recentSoundFonts = list
+        defaults.set(list, forKey: Self.recentSoundFontsKey)
+    }
+
+    func clearRecentSoundFonts() {
+        recentSoundFonts = []
+        defaults.set([String](), forKey: Self.recentSoundFontsKey)
+        if case .soundFont(let path) = source { rememberSoundFont(path) }
     }
 
     /// Falls back to the built-in sound, saying why, when the saved
@@ -123,5 +145,38 @@ final class SoundSettings: ObservableObject {
     /// to load; cleared when another source is chosen.
     func reportProblem(_ message: String) {
         problem = message
+    }
+}
+
+/// ~/Library/SoundFonts: where PipePlayer keeps its own copy of every
+/// SoundFont opened, so the choice survives the original being moved,
+/// deleted or left on an unmounted drive.
+enum SoundFontLibrary {
+    static var folder: URL {
+        FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/SoundFonts", isDirectory: true)
+    }
+
+    /// Copies `url` into `folder` (created if needed) and returns the copy.
+    /// A file already in the folder is used where it is; one with the same
+    /// name and contents is reused; a different file of the same name gets
+    /// a numbered name.
+    static func install(_ url: URL, into folder: URL = folder) throws -> URL {
+        let fm = FileManager.default
+        try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+        let source = url.standardizedFileURL.resolvingSymlinksInPath()
+        if source.deletingLastPathComponent().path == folder.standardizedFileURL.resolvingSymlinksInPath().path {
+            return source
+        }
+        var name = source.lastPathComponent
+        let taken = Set(((try? fm.contentsOfDirectory(atPath: folder.path)) ?? []).map { $0.lowercased() })
+        let existing = folder.appendingPathComponent(name)
+        if fm.fileExists(atPath: existing.path) {
+            if fm.contentsEqual(atPath: existing.path, andPath: source.path) { return existing }
+            name = SetList.uniqueName(for: name, taken: taken)
+        }
+        let destination = folder.appendingPathComponent(name)
+        try fm.copyItem(at: source, to: destination)
+        return destination
     }
 }

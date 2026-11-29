@@ -88,6 +88,11 @@ private struct AppMenuCommands: View {
         .keyboardShortcut("s", modifiers: .command)
         .disabled(appState?.isSet != true || appState?.currentURL != nil)
 
+        Button("Export Set as Zip…") {
+            appState?.chooseLocationAndExportSetAsZip()
+        }
+        .disabled(appState.map { $0.setList?.entries.isEmpty ?? true } ?? true)
+
         Button("Make Set") {
             appState?.makeSet()
         }
