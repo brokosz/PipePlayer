@@ -126,6 +126,18 @@ cat > "${DIST_APP}/Contents/Info.plist" << PLIST
                 <string>com.brokosz.pipeplayer.pipeset</string>
             </array>
         </dict>
+        <dict>
+            <key>CFBundleTypeName</key>
+            <string>PipePlayer Set Package</string>
+            <key>CFBundleTypeRole</key>
+            <string>Viewer</string>
+            <key>LSHandlerRank</key>
+            <string>Owner</string>
+            <key>LSItemContentTypes</key>
+            <array>
+                <string>com.brokosz.pipeplayer.pipepack</string>
+            </array>
+        </dict>
     </array>
     <key>UTExportedTypeDeclarations</key>
     <array>
@@ -140,6 +152,19 @@ cat > "${DIST_APP}/Contents/Info.plist" << PLIST
             <dict>
                 <key>public.filename-extension</key>
                 <array><string>pipeset</string></array>
+            </dict>
+        </dict>
+        <dict>
+            <key>UTTypeIdentifier</key>
+            <string>com.brokosz.pipeplayer.pipepack</string>
+            <key>UTTypeDescription</key>
+            <string>PipePlayer Set Package</string>
+            <key>UTTypeConformsTo</key>
+            <array><string>public.data</string><string>public.archive</string></array>
+            <key>UTTypeTagSpecification</key>
+            <dict>
+                <key>public.filename-extension</key>
+                <array><string>pipepack</string></array>
             </dict>
         </dict>
         <dict>

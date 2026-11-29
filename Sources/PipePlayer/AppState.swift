@@ -12,7 +12,14 @@ final class AppState: ObservableObject {
     @Published var errorMessage: String?
     /// The file this window's tune came from — what `ContentView` persists
     /// so the tab can reopen it after a relaunch.
+    /// The file this tab shows: a tune, a `.pipeset`, or a `.pipepack`.
     @Published private(set) var currentURL: URL?
+    /// For a `.pipepack`, where its set is unpacked (see `SetPackage`).
+    private var cachedSetURL: URL?
+    /// What a set's relative paths are relative to: the unpacked copy of a
+    /// pack, else the set file itself.
+    private var setBaseURL: URL? { cachedSetURL ?? currentURL }
+    var isPack: Bool { currentURL?.pathExtension.lowercased() == SetPackage.fileExtension }
 
     /// The primary voice's tune — drives the window title. For a multi-voice
     /// MusicXML harmony arrangement this is the first `<part>` (conventionally
@@ -47,7 +54,7 @@ final class AppState: ObservableObject {
     /// open one per tab (see `TuneOpener`).
     static func chooseTuneFiles() -> [URL] {
         let panel = NSOpenPanel()
-        panel.allowedContentTypes = (TuneFileLoader.supportedExtensions + [SetList.fileExtension]).compactMap { UTType(filenameExtension: $0) }
+        panel.allowedContentTypes = (TuneFileLoader.supportedExtensions + [SetList.fileExtension, SetPackage.fileExtension]).compactMap { UTType(filenameExtension: $0) }
         panel.allowsMultipleSelection = true
         panel.canChooseDirectories = false
         panel.canChooseFiles = true
@@ -88,6 +95,10 @@ final class AppState: ObservableObject {
             openSet(url: url, addToRecents: addToRecents)
             return
         }
+        if url.pathExtension.lowercased() == SetPackage.fileExtension {
+            openPack(url: url, addToRecents: addToRecents)
+            return
+        }
         do {
             let loadedVoices = try TuneFileLoader.loadVoices(from: url)
             let alignedVoices = VoiceAligner.align(loadedVoices)
@@ -98,6 +109,7 @@ final class AppState: ObservableObject {
             nextHarmonyNumber = 0
             voices = alignedVoices
             engine.load(voices: alignedVoices)
+            cachedSetURL = nil
             currentURL = url
             if addToRecents { recents.add(url) }
         } catch {
@@ -231,7 +243,7 @@ final class AppState: ObservableObject {
         for url in urls {
             do {
                 _ = try TuneFileLoader.loadVoices(from: url)
-                setList?.addHarmony(url, toEntry: id, relativeTo: currentURL)
+                setList?.addHarmony(url, toEntry: id, relativeTo: setBaseURL)
                 added = true
             } catch {
                 errorMessage = error.localizedDescription
@@ -301,19 +313,33 @@ final class AppState: ObservableObject {
         }
     }
 
-    private func resetForSet(_ set: SetList, url: URL?) {
+    /// Opens a `.pipepack` from its unpacked copy; the pack stays the
+    /// document, so edits are saved back into it.
+    private func openPack(url: URL, addToRecents: Bool) {
+        do {
+            let cached = try SetPackage.open(url)
+            resetForSet(try SetList.load(from: cached), url: url, cachedSetURL: cached)
+            if addToRecents { recents.add(url) }
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func resetForSet(_ set: SetList, url: URL?, cachedSetURL: URL? = nil) {
+        flushPendingSave()
         engine.stop()
         voices = []
         melodyVoices = []
         harmonies = []
         setList = set
+        self.cachedSetURL = cachedSetURL
         currentURL = url
         reloadSet()
     }
 
     func addToSet(urls: [URL]) {
         guard setList != nil else { return }
-        for url in urls { setList?.append(url, relativeTo: currentURL) }
+        for url in urls { setList?.append(url, relativeTo: setBaseURL) }
         setChanged()
     }
 
@@ -331,12 +357,68 @@ final class AppState: ObservableObject {
     /// save elsewhere. Later edits save there automatically.
     func saveSet(to url: URL) throws {
         guard var set = setList else { return }
-        set.rebase(to: url, from: currentURL)
+        set.rebase(to: url, from: setBaseURL)
         set.name = url.deletingPathExtension().lastPathComponent
         try set.write(to: url)
         setList = set
         currentURL = url
         recents.add(url)
+    }
+
+    enum RenameError: LocalizedError {
+        case emptyName
+        case badCharacters
+        case nameTaken(String)
+
+        var errorDescription: String? {
+            switch self {
+            case .emptyName: return "A set needs a name."
+            case .badCharacters: return "A set's name can't contain “/” or “:”."
+            case .nameTaken(let name): return "There's already a set called “\(name)” in that folder."
+            }
+        }
+    }
+
+    /// Renames the set, and its file when it has one: `Name.pipeset` (or
+    /// `Name.pipepack`) in the same folder, so the tunes' relative paths
+    /// still hold. An untitled
+    /// set just takes the name, which its first save then offers.
+    func renameSet(to newName: String) throws {
+        guard var set = setList else { return }
+        let name = newName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { throw RenameError.emptyName }
+        guard !name.contains("/"), !name.contains(":") else { throw RenameError.badCharacters }
+        guard name != set.name else { return }
+
+        if let oldURL = currentURL {
+            let newURL = oldURL.deletingLastPathComponent().appendingPathComponent("\(name).\(oldURL.pathExtension)")
+            let fm = FileManager.default
+            let caseOnly = newURL.path.lowercased() == oldURL.path.lowercased()
+            if fm.fileExists(atPath: newURL.path), !caseOnly, !newURL.isSameFile(as: oldURL) {
+                throw RenameError.nameTaken(name)
+            }
+            if caseOnly {
+                // "msr" → "MSR": a case-insensitive disk sees the same name,
+                // so go by way of a temporary one.
+                let temp = oldURL.deletingLastPathComponent().appendingPathComponent(UUID().uuidString)
+                try fm.moveItem(at: oldURL, to: temp)
+                try fm.moveItem(at: temp, to: newURL)
+            } else {
+                try fm.moveItem(at: oldURL, to: newURL)
+            }
+            set.name = name
+            setList = set
+            currentURL = newURL
+            recents.replace(oldURL, with: newURL)
+            if isPack {
+                writeSet()
+            } else {
+                try set.write(to: newURL)
+            }
+        } else {
+            set.name = name
+            setList = set
+        }
     }
 
     /// Asks where to save an untitled set, then saves it there.
@@ -351,39 +433,27 @@ final class AppState: ObservableObject {
         do { try saveSet(to: url) } catch { errorMessage = error.localizedDescription }
     }
 
-    /// Writes the set and all its tunes and harmonies to a zip: one folder,
-    /// files side by side, so whoever unzips it can open the set as is.
-    func exportSetAsZip(to zipURL: URL) throws {
+    /// Writes the set and all its tunes and harmonies to a `.pipepack`
+    /// (see `SetPackage`), ready to send; double-clicking it opens the set.
+    func exportSetPackage(to url: URL) throws {
         guard let set = setList else { return }
-        let fm = FileManager.default
-        let staging = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        defer { try? fm.removeItem(at: staging) }
-        let folder = staging.appendingPathComponent(zipURL.deletingPathExtension().lastPathComponent)
-        let missing = try set.package(into: folder, relativeTo: currentURL)
-
-        try? fm.removeItem(at: zipURL)
-        let ditto = Process()
-        ditto.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
-        ditto.arguments = ["-c", "-k", "--sequesterRsrc", "--keepParent", folder.path, zipURL.path]
-        try ditto.run()
-        ditto.waitUntilExit()
-        guard ditto.terminationStatus == 0 else {
-            throw CocoaError(.fileWriteUnknown, userInfo: [NSFilePathErrorKey: zipURL.path])
-        }
+        let missing = try SetPackage.create(from: set, relativeTo: setBaseURL, at: url)
         if !missing.isEmpty {
             errorMessage = "Exported without these, which couldn't be found: \(missing.joined(separator: ", "))"
         }
     }
 
-    /// Asks where to save the zip, then exports the set there.
-    func chooseLocationAndExportSetAsZip() {
+    /// Asks where to save the pack, then exports the set there.
+    func chooseLocationAndExportSetPackage() {
         guard let set = setList else { return }
         let panel = NSSavePanel()
-        panel.allowedContentTypes = [.zip]
-        panel.nameFieldStringValue = "\(set.name).zip"
+        if let type = UTType(filenameExtension: SetPackage.fileExtension) {
+            panel.allowedContentTypes = [type]
+        }
+        panel.nameFieldStringValue = "\(set.name).\(SetPackage.fileExtension)"
         panel.directoryURL = currentURL?.deletingLastPathComponent()
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        do { try exportSetAsZip(to: url) } catch { errorMessage = error.localizedDescription }
+        do { try exportSetPackage(to: url) } catch { errorMessage = error.localizedDescription }
     }
 
     /// The segment an entry plays as, or nil when it has a problem.
@@ -398,7 +468,17 @@ final class AppState: ObservableObject {
 
     private func writeSet() {
         guard let set = setList, let url = currentURL else { return }
-        do { try set.write(to: url) } catch { errorMessage = error.localizedDescription }
+        do {
+            if isPack, let cached = cachedSetURL {
+                let saved = try SetPackage.save(set, relativeTo: cached, to: url)
+                setList = saved.set
+                cachedSetURL = saved.url
+            } else {
+                try set.write(to: url)
+            }
+        } catch {
+            errorMessage = error.localizedDescription
+        }
     }
 
     /// Rebuilds the engine's segments from the set. Playback stays at the
@@ -418,7 +498,7 @@ final class AppState: ObservableObject {
         var owners: [String: (entry: UUID, index: Int)] = [:]
         var harmonyNames: [UUID: [String]] = [:]
         for entry in set.entries {
-            guard let url = set.url(for: entry, relativeTo: currentURL) else {
+            guard let url = set.url(for: entry, relativeTo: setBaseURL) else {
                 problems[entry.id] = "File not found"
                 continue
             }
@@ -433,7 +513,7 @@ final class AppState: ObservableObject {
                 for (h, ref) in entry.harmonies.enumerated() {
                     let fallbackName = ref.relativePath.map { (($0 as NSString).lastPathComponent as NSString).deletingPathExtension } ?? "Harmony"
                     // A harmony that's gone doesn't stop the tune.
-                    guard let harmonyURL = set.url(for: ref, relativeTo: currentURL),
+                    guard let harmonyURL = set.url(for: ref, relativeTo: setBaseURL),
                           let loaded = try? TuneFileLoader.loadVoices(from: harmonyURL) else {
                         names.append("\(fallbackName) (missing)")
                         continue
@@ -485,6 +565,27 @@ final class AppState: ObservableObject {
         guard segmentEntryIDs.indices.contains(index),
               let entryIndex = setList?.entries.firstIndex(where: { $0.id == segmentEntryIDs[index] }) else { return }
         setList?.entries[entryIndex].tempo = tempo
+        if isPack {
+            // Saving a pack re-zips it: wait for the slider to settle.
+            pendingPackSave?.cancel()
+            let save = DispatchWorkItem { [weak self] in
+                MainActor.assumeIsolated { self?.flushPendingSave() }
+            }
+            pendingPackSave = save
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: save)
+        } else {
+            writeSet()
+        }
+    }
+
+    private var pendingPackSave: DispatchWorkItem?
+
+    /// Saves a pack's tempo change now rather than when the slider
+    /// settles — called as its tab closes.
+    func flushPendingSave() {
+        guard let pending = pendingPackSave else { return }
+        pending.cancel()
+        pendingPackSave = nil
         writeSet()
     }
 
@@ -514,6 +615,7 @@ final class AppState: ObservableObject {
     }
 
     func closeTune() {
+        flushPendingSave()
         engine.stop()
         voices = []
         melodyVoices = []
@@ -524,6 +626,7 @@ final class AppState: ObservableObject {
         segmentEntryIDs = []
         segmentTitles = []
         entryProblems = [:]
+        cachedSetURL = nil
         currentURL = nil
     }
 }

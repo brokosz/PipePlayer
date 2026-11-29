@@ -31,6 +31,20 @@ final class RecentTunes: ObservableObject {
         save()
     }
 
+    /// A file renamed or moved by the app itself: takes the old entry's
+    /// place rather than leaving a dead one behind.
+    func replace(_ old: URL, with new: URL) {
+        guard let index = urls.firstIndex(where: { $0.path == old.path }) else {
+            add(new)
+            return
+        }
+        var list = urls
+        list[index] = new
+        list = list.enumerated().filter { $0.offset == index || !$0.element.isSameFile(as: new) }.map(\.element)
+        urls = list
+        save()
+    }
+
     func clear() {
         urls = []
         save()

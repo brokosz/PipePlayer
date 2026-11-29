@@ -101,6 +101,7 @@ struct ContentView: View {
             // without quitting the app — playback should stop right along
             // with it rather than keep running with no window to control it.
             engine.stop()
+            appState.flushPendingSave()
             OpenTabs.shared.unregister(appState)
             NowPlayingController.shared.unregister(engine)
         }
@@ -188,8 +189,12 @@ struct ContentView: View {
     private var header: some View {
         HStack {
             VStack(alignment: .leading) {
-                Text(displayTitle)
-                    .font(.title2).bold()
+                if appState.isSet {
+                    SetNameField(appState: appState)
+                } else {
+                    Text(displayTitle)
+                        .font(.title2).bold()
+                }
                 if let setTuneTitle {
                     Text(setTuneTitle).foregroundStyle(.secondary)
                 } else if let composer = appState.tune?.composer, !composer.isEmpty {
@@ -347,7 +352,7 @@ struct ContentView: View {
             _ = provider.loadObject(ofClass: URL.self) { url, _ in
                 guard let url else { return }
                 DispatchQueue.main.async {
-                    let isSetFile = url.pathExtension.lowercased() == SetList.fileExtension
+                    let isSetFile = [SetList.fileExtension, SetPackage.fileExtension].contains(url.pathExtension.lowercased())
                     switch zone {
                     case .harmony where !isSetFile:
                         appState.addHarmony(urls: [url])
@@ -451,3 +456,45 @@ private extension View {
     }
 }
 
+
+/// A set's name in the header: click it to rename the set (and its file)
+/// in place. Return or clicking away keeps the new name; Escape puts the
+/// old one back.
+private struct SetNameField: View {
+    @ObservedObject var appState: AppState
+    @State private var isEditing = false
+    @State private var draft = ""
+    @FocusState private var isFocused: Bool
+
+    private var name: String { appState.setList?.name ?? "" }
+
+    var body: some View {
+        if isEditing {
+            TextField("Set name", text: $draft)
+                .textFieldStyle(.plain)
+                .font(.title2).bold()
+                .focused($isFocused)
+                .onSubmit(commit)
+                .onExitCommand { isEditing = false }
+                .onChange(of: isFocused) { focused in
+                    if !focused && isEditing { commit() }
+                }
+                .onAppear { isFocused = true }
+        } else {
+            Text(name)
+                .font(.title2).bold()
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    draft = name
+                    isEditing = true
+                }
+                .help("Click to rename the set")
+        }
+    }
+
+    private func commit() {
+        isEditing = false
+        guard draft != name else { return }
+        do { try appState.renameSet(to: draft) } catch { appState.errorMessage = error.localizedDescription }
+    }
+}

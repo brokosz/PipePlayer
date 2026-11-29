@@ -50,6 +50,11 @@ final class OpenTabs {
         refs.removeAll { $0.state == nil || $0.state === state }
     }
 
+    var all: [AppState] {
+        refs.removeAll { $0.state == nil }
+        return refs.compactMap(\.state)
+    }
+
     var hasTabs: Bool {
         refs.removeAll { $0.state == nil }
         return !refs.isEmpty

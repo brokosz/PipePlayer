@@ -7,6 +7,9 @@ struct PipePlayerApp: App {
 
     init() {
         ExternalOpens.markLaunched()
+        // Unpacked .pipepacks from last time; tabs that reopen one unpack
+        // it again.
+        SetPackage.clearCache()
         // Before any tab's engine reads it: a missing plugin or SoundFont
         // falls back to the built-in sound, and Settings says why.
         SoundSettings.shared.validateAtLaunch()
@@ -88,8 +91,8 @@ private struct AppMenuCommands: View {
         .keyboardShortcut("s", modifiers: .command)
         .disabled(appState?.isSet != true || appState?.currentURL != nil)
 
-        Button("Export Set as Zip…") {
-            appState?.chooseLocationAndExportSetAsZip()
+        Button("Export Set…") {
+            appState?.chooseLocationAndExportSetPackage()
         }
         .disabled(appState.map { $0.setList?.entries.isEmpty ?? true } ?? true)
 
@@ -142,6 +145,11 @@ private struct CloseTuneMenuCommand: View {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func application(_ application: NSApplication, open urls: [URL]) {
         MainActor.assumeIsolated { ExternalOpens.receive(urls) }
+    }
+
+    /// A pack's tempo change waiting for the slider to settle is saved now.
+    func applicationWillTerminate(_ notification: Notification) {
+        MainActor.assumeIsolated { OpenTabs.shared.all.forEach { $0.flushPendingSave() } }
     }
 }
 
