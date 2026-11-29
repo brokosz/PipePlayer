@@ -2,9 +2,10 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <!-- Audio Unit plugins load in-process (PlaybackEngine instantiates
-         with options: []), and they're signed by other teams. Under the
-         hardened runtime, library validation would refuse them. -->
+    <!-- Audio Unit plugins now load out of process (PlaybackEngine uses
+         .loadOutOfProcess), but their view controllers still come into
+         this process, and they're signed by other teams. Kept so library
+         validation can't refuse a plugin's UI bundle. -->
     <key>com.apple.security.cs.disable-library-validation</key>
     <true/>
 </dict>

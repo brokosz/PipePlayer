@@ -46,6 +46,7 @@ final class SoundSettings: ObservableObject {
     static let harmonyLevelKey = "PipePlayer.harmonyLevel"
     static let volumeKey = "PipePlayer.volume"
     static let recentSoundFontsKey = "PipePlayer.recentSoundFonts"
+    static let lastPluginKey = "PipePlayer.lastPlugin"
     static let maxRecentSoundFonts = 10
     /// Where the SoundFont choice lived before Settings existed.
     static let legacySoundFontKey = "PipePlayer.customSoundFontPath"
@@ -59,6 +60,10 @@ final class SoundSettings: ObservableObject {
         didSet {
             problem = nil
             if case .soundFont(let path) = source { rememberSoundFont(path) }
+            if case .plugin(let id) = source {
+                lastPlugin = id
+                if let data = try? JSONEncoder().encode(id) { defaults.set(data, forKey: Self.lastPluginKey) }
+            }
             // A launch fallback is temporary: the saved choice comes back
             // once its drive is mounted or its plugin reinstalled.
             guard !isFallingBack else { return }
@@ -69,6 +74,9 @@ final class SoundSettings: ObservableObject {
     @Published var droneLevel: Double { didSet { defaults.set(droneLevel, forKey: Self.droneLevelKey) } }
     @Published var harmonyLevel: Double { didSet { defaults.set(harmonyLevel, forKey: Self.harmonyLevelKey) } }
     @Published var volume: Double { didSet { defaults.set(volume, forKey: Self.volumeKey) } }
+    /// The plugin chosen last, so picking Plugin in Settings goes back to
+    /// it rather than loading whatever happens to be first in the list.
+    @Published private(set) var lastPlugin: PluginID?
     /// SoundFonts chosen before, newest first, for the Settings menu.
     @Published private(set) var recentSoundFonts: [String] = []
     /// Why the saved source couldn't be used at launch, until another is chosen.
@@ -112,6 +120,10 @@ final class SoundSettings: ObservableObject {
         harmonyLevel = defaults.object(forKey: Self.harmonyLevelKey) as? Double ?? 0.7
         volume = defaults.object(forKey: Self.volumeKey) as? Double ?? 0.8
 
+        if let data = defaults.data(forKey: Self.lastPluginKey) {
+            lastPlugin = try? JSONDecoder().decode(PluginID.self, from: data)
+        }
+        if case .plugin(let id) = source { lastPlugin = id }
         recentSoundFonts = (defaults.stringArray(forKey: Self.recentSoundFontsKey) ?? []).filter(fileExists)
         if case .soundFont(let path) = source, fileExists(path) { rememberSoundFont(path) }
         // Someone who'd already chosen a sound before the app bundled one

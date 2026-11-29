@@ -65,7 +65,9 @@ Lose the Sparkle private key and installed apps can't be updated again.
 Developer ID Application identity. Then it signs inside-out (Sparkle's
 helpers, the framework, the app) with the hardened runtime, and gives the app
 `Resources/PipePlayer.entitlements`. That file turns off library validation,
-since Audio Unit plugins from other developers load in-process.
+since plugins from other developers bring their editor views into the app.
+(The plugins themselves load out of process, so one that crashes can't take
+PipePlayer with it.)
 
 The release workflow needs these secrets:
 

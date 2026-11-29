@@ -238,9 +238,15 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
     @Published private(set) var appliedSource: SoundSource = .builtIn
 
     /// Loads a plugin; replaced in tests to control when a load finishes.
+    ///
+    /// Out of process, in macOS's own plugin host: a plugin that crashes
+    /// takes down that host, not PipePlayer, and the load comes back as an
+    /// error. In process, Arturia's Analog Lab V 5.12 segfaults inside its
+    /// own init and killed the app the moment Settings → Plugin picked it.
+    /// No in-process fallback on error, since that's the crash path.
     typealias AudioUnitLoader = (AVAudioUnitComponent, @escaping (AVAudioUnit?, Error?) -> Void) -> Void
     var audioUnitLoader: AudioUnitLoader = { component, done in
-        AVAudioUnit.instantiate(with: component.audioComponentDescription, options: []) { done($0, $1) }
+        AVAudioUnit.instantiate(with: component.audioComponentDescription, options: .loadOutOfProcess) { done($0, $1) }
     }
     /// Bumped on every source change, so a plugin that finishes loading
     /// after the user has moved on is dropped instead of attached.

@@ -272,3 +272,34 @@ struct Voice: Identifiable, Equatable, Codable {
     /// this at the default 1.0 (no scaling either way).
     var displayTempoScaleFactor: Double = 1.0
 }
+
+extension Tune {
+    /// Ties every note to a following note of the same pitch that has no
+    /// embellishment. On a chanter the sound never stops, so a note can only
+    /// be struck again with a gracenote between; without one, the two are a
+    /// single held note whether or not the file wrote a tie (Ensemble
+    /// exports, for one, often drop them). Runs across barlines and parts in
+    /// written order; a rest breaks it. Playback re-checks pitch as it goes,
+    /// so a tie into an ending that isn't the one played just ends the note.
+    func tyingUngracedRepeats() -> Tune {
+        var tune = self
+        var previous: (part: Int, measure: Int, note: Int)?
+        for p in tune.parts.indices {
+            for m in tune.parts[p].measures.indices {
+                for n in tune.parts[p].measures[m].notes.indices {
+                    let note = tune.parts[p].measures[m].notes[n]
+                    if note.isRest {
+                        previous = nil
+                        continue
+                    }
+                    if let (pp, pm, pn) = previous, note.embellishment == nil,
+                       tune.parts[pp].measures[pm].notes[pn].pitch == note.pitch {
+                        tune.parts[pp].measures[pm].notes[pn].isTiedToNext = true
+                    }
+                    previous = (p, m, n)
+                }
+            }
+        }
+        return tune
+    }
+}

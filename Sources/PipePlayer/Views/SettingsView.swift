@@ -135,7 +135,12 @@ private struct SoundSettingsTab: View {
                 chooseSoundFont()
             }
         case .plugin:
-            if let first = plugins.first { settings.source = .plugin(PluginID(first)) }
+            let installed = plugins.map(PluginID.init)
+            if let last = settings.lastPlugin, let match = installed.first(where: { $0.isSameComponent(as: last) }) {
+                settings.source = .plugin(match)
+            } else if let first = installed.first {
+                settings.source = .plugin(first)
+            }
         }
     }
 

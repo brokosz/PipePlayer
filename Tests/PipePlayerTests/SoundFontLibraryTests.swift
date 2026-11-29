@@ -40,6 +40,20 @@ struct SoundFontRecentsTests {
     }
 }
 
+@MainActor
+struct LastPluginTests {
+    @Test func choosingAPluginRemembersItAcrossLaunches() {
+        let d = SoundSettingsTests.scratch()
+        let id = PluginID(type: 1, subType: 2, manufacturer: 3, name: "Kontakt 8")
+        let a = SoundSettings(defaults: d, installedPlugins: { [id] }, fileExists: { _ in true })
+        a.source = .plugin(id)
+        a.source = .builtIn
+        #expect(a.lastPlugin == id)
+        let b = SoundSettings(defaults: d, installedPlugins: { [id] }, fileExists: { _ in true })
+        #expect(b.lastPlugin == id)
+    }
+}
+
 struct SoundFontLibraryTests {
     private func dir() throws -> URL {
         let d = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
