@@ -76,6 +76,9 @@ enum BWWParser {
         var pendingEmbellishment: Embellishment?
         var pendingEndingNumbers: Set<Int> = []
         var pendingTieStart = false
+        // True between a new-style `^ts` and its `^te`. Outside one, `^te` is
+        // the old-style tie on E (see `.tiePrevious`), not a tie end.
+        var newStyleTieOpen = false
         // Duration scale for notes inside an open `^3s`…`^3e`-style
         // bracket (nil when none is open) — applied as each note arrives.
         var openTupletRatio: Double?
@@ -246,13 +249,22 @@ enum BWWParser {
 
             case .tieStart:
                 pendingTieStart = true
+                newStyleTieOpen = true
 
             case .tieEnd:
-                // Follows the note that resolves the tie, which by this
-                // point has already been appended as a normal note — nothing
-                // further to do; the tied-FROM note was already marked when
-                // .tieStart's flag was consumed.
-                continue
+                if newStyleTieOpen {
+                    // Follows the note that resolves the tie, which by this
+                    // point has already been appended as a normal note —
+                    // nothing further to do; the tied-FROM note was already
+                    // marked when .tieStart's flag was consumed.
+                    newStyleTieOpen = false
+                } else {
+                    // No `^ts` open: this is the old-style `^t<pitch>` tie on E.
+                    tiePreviousNote(&currentNotes, &currentMeasures)
+                }
+
+            case .tiePrevious:
+                tiePreviousNote(&currentNotes, &currentMeasures)
 
             case .embellishment(let emb):
                 // Consecutive embellishment tokens before one melody note
@@ -429,6 +441,11 @@ enum BWWParser {
         /// that starts a tie, `^te` follows the note that resolves it.
         case tieStart
         case tieEnd
+        /// Old-style `^t<pitch>` (`^tla`, `^thg`, ...), written *between* the
+        /// two tied notes: ties the previous note (possibly across a barline)
+        /// to the next. `^te` is ambiguous with `.tieEnd` and is resolved in
+        /// the parse loop by whether a `^ts` is open.
+        case tiePrevious
         /// `^3s`-style: opens a tuplet bracket; notes until the close are
         /// scaled by `ratio` as they arrive.
         case tupletStart(ratio: Double)
@@ -618,6 +635,9 @@ enum BWWParser {
         if word == "^te" {
             return [.tieEnd]
         }
+        if word.count >= 3, word.hasPrefix("^t"), pitch(fromAbbreviation: String(word.dropFirst(2))) != nil {
+            return [.tiePrevious]
+        }
         if let tuplet = tupletToken(word) {
             return [tuplet]
         }
@@ -669,6 +689,17 @@ enum BWWParser {
             return .tupletClose(noteCount: count, ratio: ratio)
         }
         return nil
+    }
+
+    /// Marks the most recent non-rest note as tied onward — in the current
+    /// measure, or the last flushed one when the tie crosses a barline.
+    private static func tiePreviousNote(_ currentNotes: inout [NoteEvent], _ currentMeasures: inout [Measure]) {
+        if let i = currentNotes.lastIndex(where: { !$0.isRest }) {
+            currentNotes[i].isTiedToNext = true
+        } else if var last = currentMeasures.last, let i = last.notes.lastIndex(where: { !$0.isRest }) {
+            last.notes[i].isTiedToNext = true
+            currentMeasures[currentMeasures.count - 1] = last
+        }
     }
 
     private static func pitch(fromAbbreviation abbrev: String) -> Pitch? {

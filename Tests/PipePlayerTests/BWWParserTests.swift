@@ -147,9 +147,9 @@ struct BWWParserTests {
 
     @Test func tieStartAndEndMarkTiedNote() throws {
         // Generic "^ts"/"^te" (no pitch suffix) — confirmed against a real
-        // BWW parser; an earlier version of this parser expected a
-        // pitch-suffixed "^t<pitch>" token instead, which the reference
-        // parser doesn't even implement.
+        // BWW parser. The older pitch-suffixed "^t<pitch>" form (which that
+        // reference parser doesn't implement, but real BMW files use heavily)
+        // is covered separately below.
         let tied = """
         Bagpipe Music Writer Gold:1.0
 
@@ -164,6 +164,62 @@ struct BWWParserTests {
         #expect(notes[1].isTiedToNext == true)
         #expect(notes[0].isTiedToNext == false)
         #expect(notes[2].isTiedToNext == false)
+    }
+
+    @Test func oldStylePitchedTieMarksPreviousNoteAcrossBarline() throws {
+        // Older BMW files tie with "^t<pitch>" placed *between* the two tied
+        // notes (1614 of 1766 uses in a 350-tune corpus have the tagged pitch
+        // on both sides). Winnipeg Forger's part endings: an eighth low A tied
+        // over the barline into two tied quarter low As -- one sustained note,
+        // which played as three separate strikes while "^tla" was ignored.
+        let tied = """
+        Bagpipe Music Writer Gold:1.0
+
+        "Ties",(T,L,10,10,Times New Roman,14,0)
+        2_4
+        & sharpf sharpc
+        ! gg Br_16 Dl_16 strlg LAl_8 !
+        ^tla LA_4 ^tla LA_4 ''!I
+        """
+        let tune = try BWWParser.parse(tied)
+        let measures = tune.parts.flatMap(\.measures)
+        let first = measures[0].notes, second = measures[1].notes
+        #expect(first.last?.pitch == .lowA)
+        #expect(first.last?.isTiedToNext == true)
+        #expect(second.map(\.pitch) == [.lowA, .lowA])
+        #expect(second[0].isTiedToNext == true)
+        #expect(second[1].isTiedToNext == false)
+    }
+
+    @Test func oldStyleTieOnEIsNotATieEndWithoutOpenTieStart() throws {
+        // "^te" doubles as the new-style tie end; with no "^ts" open it is
+        // the old-style tie on E.
+        let tied = """
+        Bagpipe Music Writer Gold:1.0
+
+        "Ties",(T,L,10,10,Times New Roman,14,0)
+        2_4
+        & sharpf sharpc
+        ! E_4 ^te E_8 ^ts D_8 D_16 ^te LA_8 !
+        """
+        let notes = try BWWParser.parse(tied).parts.first?.measures.first?.notes ?? []
+        #expect(notes.map(\.pitch) == [.e, .e, .d, .d, .lowA])
+        #expect(notes.map(\.isTiedToNext) == [true, false, true, false, false])
+    }
+
+    @Test func oldStyleTiedChainBuildsOneNoteOn() throws {
+        let tied = """
+        Bagpipe Music Writer Gold:1.0
+
+        "Ties",(T,L,10,10,Times New Roman,14,0)
+        2_4
+        & sharpf sharpc
+        ! B_8 LAl_8 !
+        ^tla LA_4 ^tla LA_4 !
+        """
+        let events = MIDIEventBuilder.buildEvents(for: try BWWParser.parse(tied))
+        let lowAOns = events.filter { $0.kind == .noteOn && $0.note == UInt8(Pitch.lowA.rawValue) }
+        #expect(lowAOns.count == 1)
     }
 
     @Test func unrecognizedHeaderThrows() {
