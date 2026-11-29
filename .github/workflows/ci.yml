@@ -8,15 +8,30 @@ on:
 
 jobs:
   build-and-test:
-    runs-on: macos-15
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
 
-      # macos-15's default Xcode (16.x) ships Swift 6, which Package.swift's
-      # tools-version 6.0 needs. macos-14 was retired, cancelling every job.
+      # macos-26: its default Xcode (26.x) builds against the macOS 26 SDK,
+      # which is what gives the app Liquid Glass on macOS 26+ (with the SDK
+      # stamp in package_app.sh). The app still runs on macOS 13+.
+      - name: Toolchain
+        run: |
+          xcodebuild -version
+          swift --version
+          xcrun --sdk macosx --show-sdk-version
 
       - name: Build
         run: swift build
 
       - name: Test
         run: swift test
+
+      # The packaged app must be stamped with a macOS 26+ SDK, or macOS
+      # shows it with the old look whatever it was built with.
+      - name: Package and check the SDK stamp
+        run: |
+          ./package_app.sh
+          SDK="$(vtool -show-build dist/PipePlayer.app/Contents/MacOS/PipePlayer | awk '/sdk/ {print $2}')"
+          echo "SDK stamp: $SDK"
+          [ "${SDK%%.*}" -ge 26 ] || { echo "::error::app stamped with SDK $SDK; needs 26+ for Liquid Glass"; exit 1; }

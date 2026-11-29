@@ -73,7 +73,7 @@ struct SetListView: View {
                 .help("Remove the selected tune")
                 Spacer()
             }
-            .buttonStyle(.borderless)
+            .glassButton(otherwise: .borderless)
             .padding(.top, 4)
         }
     }

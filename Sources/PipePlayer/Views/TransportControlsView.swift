@@ -44,13 +44,13 @@ struct TransportControlsView: View {
                 Button(action: engine.stop) {
                     Image(systemName: "stop.fill")
                 }
-                .buttonStyle(.bordered)
+                .glassButton(otherwise: .bordered)
 
                 Button(action: togglePlayPause) {
                     Image(systemName: engine.state == .playing ? "pause.fill" : "play.fill")
                         .font(.title2)
                 }
-                .buttonStyle(.borderedProminent)
+                .glassButton(prominent: true, otherwise: .borderedProminent)
 
                 // Like Music's repeat / repeat-one: each tap moves on
                 // (off → tune → part → off; a set adds "this tune" before part).
@@ -69,12 +69,14 @@ struct TransportControlsView: View {
                     }
                 }
                 .toggleStyle(.button)
+                .glassToggle(isOn: engine.loopMode != .off)
                 .help(loopHelp)
 
                 Toggle(isOn: $engine.isDroneEnabled) {
                     Image(systemName: "waveform")
                 }
                 .toggleStyle(.button)
+                .glassToggle(isOn: engine.isDroneEnabled)
                 .help("Drone — a continuous bagpipe drone underneath the melody (needs a soundfont with a drone sample, like the bundled Highland Bagpipe one)")
 
                 // E for the note the lead-in plays. Not a metronome: that
@@ -83,6 +85,7 @@ struct TransportControlsView: View {
                     Image(systemName: "e.square")
                 }
                 .toggleStyle(.button)
+                .glassToggle(isOn: engine.isLeadInEnabled)
                 .accessibilityLabel("Lead-in")
                 .help("Lead-in — E with the drones, making two beats with any pickup, before the tune or set starts. Included in exports.")
 
@@ -111,6 +114,7 @@ struct TransportControlsView: View {
                     Image(systemName: "square.and.arrow.up")
                 }
                 .menuStyle(.borderlessButton)
+                .glassMenu()
                 .fixedSize()
                 .help("Export this tune to an audio file, using the current instrument/volume/drone/lead-in/tempo settings")
 
@@ -118,11 +122,14 @@ struct TransportControlsView: View {
                     Label("MIDI Out", systemImage: "pianokeys")
                 }
                 .toggleStyle(.button)
+                .glassToggle(isOn: engine.isMIDIOutputEnabled)
                 .disabled(!engine.isMIDIOutputAvailable)
                 .help(engine.isMIDIOutputAvailable
                       ? "Send this tune out the \"PipePlayer\" virtual MIDI port"
                       : "Virtual MIDI port unavailable")
             }
+            // One glass surface for the row on macOS 26+.
+            .glassGroup(spacing: 20)
             .disabled(engine.isExporting)
 
             Group {

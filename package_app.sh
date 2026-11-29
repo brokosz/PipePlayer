@@ -44,6 +44,13 @@ mkdir -p "${DIST_APP}/Contents/Frameworks"
 ditto "$(swift build -c release --show-bin-path)/Sparkle.framework" "${DIST_APP}/Contents/Frameworks/Sparkle.framework"
 
 cp ".build/release/${APP_NAME}" "${DIST_APP}/Contents/MacOS/${APP_NAME}"
+# SwiftPM records the SDK as the deployment target (13.0), whatever SDK it
+# actually built against. macOS picks an app's look from that number, so
+# the app got the pre-Liquid Glass look even on macOS 26+. Stamp the real
+# SDK; the minimum stays 13.0. (Before signing, which covers the binary.)
+SDK_VERSION="$(xcrun --sdk macosx --show-sdk-version)"
+vtool -set-build-version macos 13.0 "${SDK_VERSION}" -replace \
+    -output "${DIST_APP}/Contents/MacOS/${APP_NAME}" "${DIST_APP}/Contents/MacOS/${APP_NAME}"
 
 if [ -f "Resources/AppIcon.icns" ]; then
     cp "Resources/AppIcon.icns" "${DIST_APP}/Contents/Resources/AppIcon.icns"

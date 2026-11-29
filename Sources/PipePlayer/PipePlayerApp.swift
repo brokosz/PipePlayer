@@ -38,6 +38,8 @@ struct PipePlayerApp: App {
             // Replaces the stock "PipePlayer Help", which only says there's
             // no help book.
             CommandGroup(replacing: .help) {
+                Button("PipePlayer User Guide") { NSWorkspace.shared.open(Links.guide) }
+                    .keyboardShortcut("?", modifiers: .command)
                 Link("PipePlayer Website", destination: Links.website)
             }
         }
@@ -51,6 +53,7 @@ struct PipePlayerApp: App {
 /// Where the Help menu and Settings send people.
 enum Links {
     static let website = URL(string: "https://brokosz.github.io/PipePlayer/")!
+    static let guide = URL(string: "https://brokosz.github.io/PipePlayer/guide.html")!
     static let kofi = URL(string: "https://ko-fi.com/brokosz")!
 }
 

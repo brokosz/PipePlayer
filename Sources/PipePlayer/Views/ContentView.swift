@@ -254,6 +254,7 @@ struct ContentView: View {
             Button("Open…") {
                 AppState.chooseTuneFiles().forEach(openTune)
             }
+            .glassButton()
         }
     }
 
