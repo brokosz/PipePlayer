@@ -454,6 +454,33 @@ struct PlaybackEngineTests {
         }
     }
 
+    final class DroneSpySampler: AVAudioUnitSampler, @unchecked Sendable {
+        var droneStarts = 0
+        override func startNote(_ note: UInt8, withVelocity velocity: UInt8, onChannel channel: UInt8) {
+            if note == 36 { droneStarts += 1 }
+            super.startNote(note, withVelocity: velocity, onChannel: channel)
+        }
+    }
+
+    // The sampler drops note-ons sent in the first render cycle or so after
+    // loadSoundBankInstrument reloads it. Melody notes recover on the next
+    // note; the held drone stayed silent (switching SoundFont mid-tune
+    // restarts it straight after the load, and the self-heal tick only
+    // checks the note count, which said it was on).
+    @Test func droneIsResentOnceANewSoundFontHasSettled() async throws {
+        let settings = SoundSettings(defaults: SoundSettingsTests.scratch())
+        let spy = DroneSpySampler()
+        let engine = PlaybackEngine(settings: settings, sampler: spy)
+        engine.load(voices: [voice(timeSignature: "4/4", tempo: 30)])
+        engine.isDroneEnabled = true
+        engine.play()
+        defer { engine.stop() }
+        settings.source = .soundFont(path: Self.systemDLS)
+        let immediate = spy.droneStarts
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(spy.droneStarts > immediate)
+    }
+
     @Test func staleAudioUnitLoadIsDropped() async throws {
         let settings = SoundSettings(defaults: SoundSettingsTests.scratch())
         let engine = PlaybackEngine(settings: settings)

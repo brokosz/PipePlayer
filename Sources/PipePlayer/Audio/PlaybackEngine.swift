@@ -198,6 +198,43 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
             if isDroneEnabled { startDrone() } else { stopDrone() }
         }
     }
+
+    /// Two beats of E (counting any pickup) before the tune or set starts,
+    /// with the drones going — the strike-in. Only when playing from the
+    /// very start, not before each tune of a set, and not when a loop comes
+    /// round again. Exports too.
+    @Published var isLeadInEnabled = false
+
+    /// How long the lead-in lasts at the current tempo; 0 when the first
+    /// tune's pickup already fills two beats.
+    var leadInDuration: TimeInterval {
+        guard let first = segments.first, let tune = first.voices.first?.tune else { return 0 }
+        return Self.leadInDuration(for: tune, tempo: first.tempo, beatInQuarters: first.displayTempoScaleFactor)
+    }
+
+    /// Two of the tune's beats (a dotted quarter in 6/8, a quarter in 2/4),
+    /// less the first bar when it's a pickup — shorter than a full bar.
+    /// `tempo` is in quarter notes per minute, as the events are built.
+    static func leadInDuration(for tune: Tune, tempo: Double, beatInQuarters: Double) -> TimeInterval {
+        var pickup = 0.0
+        if let first = tune.parts.first?.measures.first, let bar = BWWParser.barBeats(tune.timeSignature) {
+            let length = PlayOrder.beats(of: [first])
+            if length > 0, length < bar - 1e-6 { pickup = length }
+        }
+        let quarters = max(0, 2 * beatInQuarters - pickup)
+        return quarters * 60 / max(tempo, 1)
+    }
+
+    /// The lead-in's E, timed to end as the tune starts at 0. It lets
+    /// go a hair early so it can't cut off a first note that's E too.
+    static func leadInEvents(duration: TimeInterval) -> [ScheduledMIDIEvent] {
+        guard duration > 0 else { return [] }
+        let note = UInt8(Pitch.e.rawValue)
+        return [
+            ScheduledMIDIEvent(time: -duration, kind: .noteOn, note: note, velocity: MIDIEventBuilder.defaultVelocity, channel: 0),
+            ScheduledMIDIEvent(time: -0.001, kind: .noteOff, note: note, velocity: 0, channel: 0)
+        ]
+    }
     private static let droneMIDINote: UInt8 = 36
     // 70% of the melody's default velocity — the drone sounds continuously
     // underneath the whole tune, so it needs to sit back in the mix rather
@@ -215,7 +252,8 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
     private(set) var events: [ScheduledMIDIEvent] = []
     private var uiTickTimer: Timer?
     private var playbackAnchorWallClock: Date?
-    private var playbackAnchorOffset: TimeInterval = 0
+    /// Where playback started from — negative during a lead-in.
+    private(set) var playbackAnchorOffset: TimeInterval = 0
     /// The range the running scheduler is wrapping in, if any — the UI
     /// clock has to wrap the same way.
     private var activeLoop: Range<TimeInterval>?
@@ -486,6 +524,32 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
             )
         } catch {
             print("PipePlayer: couldn't load \(GeneralMIDI.name(forProgram: program)) from \(path) (\(error)); local audio playback will be silent.")
+            return
+        }
+        resendDroneOnceSamplerSettles()
+    }
+
+    private var instrumentLoads = 0
+
+    /// The sampler drops note-ons sent within about one render cycle
+    /// (~10ms) of a reload — any key, any channel, every SoundFont. A
+    /// melody recovers on its next note; the drone is one held note, and
+    /// switching SoundFont mid-tune restarts it straight after the load,
+    /// so it went silent while the note count (all the self-heal tick
+    /// checks) said it was on. Re-sent once the load has taken.
+    private func resendDroneOnceSamplerSettles() {
+        instrumentLoads += 1
+        let load = instrumentLoads
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+            guard let self, load == self.instrumentLoads, !self.isExporting,
+                  self.state == .playing, self.isDroneEnabled,
+                  self.hostedInstrument == nil, !self.isMIDIOutputEnabled else { return }
+            self.noteCountLock.lock()
+            defer { self.noteCountLock.unlock() }
+            let key = NoteKey(channel: Self.droneMIDIChannel, note: Self.droneMIDINote)
+            guard (self.activeNoteCounts[key] ?? 0) > 0 else { return } // the tick restarts it
+            self.sampler.stopNote(Self.droneMIDINote, onChannel: Self.droneMIDIChannel)
+            self.sampler.startNote(Self.droneMIDINote, withVelocity: self.droneVelocity, onChannel: Self.droneMIDIChannel)
         }
     }
 
@@ -704,6 +768,10 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
     // MARK: - Transport
 
     func play() {
+        play(withLeadIn: true)
+    }
+
+    private func play(withLeadIn: Bool) {
         guard !events.isEmpty else { return }
         if let range = loopRange, !range.contains(currentTime) {
             currentTime = range.lowerBound
@@ -712,7 +780,9 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
         // tune should ever be audibly playing across the whole app.
         PlaybackCoordinator.shared.willStartPlaying(self)
         state = .playing
-        startScheduler(from: currentTime)
+        // From the very top only; a part loop has no lead-in.
+        let leadIn = withLeadIn && isLeadInEnabled && currentTime == 0 && loopRange == nil ? leadInDuration : 0
+        startScheduler(from: currentTime, leadIn: leadIn)
         startUITicking()
         if isDroneEnabled { startDrone() }
     }
@@ -752,18 +822,25 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
         }
     }
 
-    private func startScheduler(from requestedTime: TimeInterval) {
+    /// `leadIn` seconds of E are played first, before time 0 (the
+    /// scheduler is happy to start at a negative time).
+    private func startScheduler(from requestedTime: TimeInterval, leadIn: TimeInterval = 0) {
         let loop = loopRange
         var time = requestedTime
         if let loop, !loop.contains(time) {
             time = loop.lowerBound
             currentTime = time
         }
+        var scheduled = events
+        if leadIn > 0, loop == nil {
+            scheduled = Self.leadInEvents(duration: leadIn) + events
+            time = -leadIn
+        }
         activeLoop = loop
         playbackAnchorWallClock = Date()
         playbackAnchorOffset = time
         scheduler.start(
-            events: events,
+            events: scheduled,
             from: time,
             loop: loop,
             onNoteOn: { [weak self] note, velocity, channel in self?.handleNoteOn(note, velocity, channel: channel) },
@@ -853,7 +930,8 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
                 // caught by the reference count in handleNoteOn), so the
                 // drone sustains seamlessly across the loop boundary rather
                 // than re-triggering with an audible blip every repeat.
-                self.play()
+                // No lead-in again: that's for the start only.
+                self.play(withLeadIn: false)
             } else {
                 self.stopUITicking()
                 self.state = .stopped
@@ -893,7 +971,8 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
         if let loop = activeLoop {
             currentTime = PlaybackScheduler.loopedTime(elapsed: sinceStart, from: playbackAnchorOffset, loop: loop)
         } else {
-            currentTime = min(playbackAnchorOffset + sinceStart, duration)
+            // Held at 0 through the lead-in.
+            currentTime = max(0, min(playbackAnchorOffset + sinceStart, duration))
         }
         // Self-healing check, piggybacked on this existing 30Hz timer rather
         // than adding a second one: several paths silence every active note
@@ -959,7 +1038,9 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
         let wasEngineRunning = engine.isRunning
         let renderFormat = engine.mainMixerNode.outputFormat(forBus: 0)
         let instrument = activeInstrument
-        let totalDuration = duration
+        // The lead-in, when on, goes in front, shifting the tune along.
+        let leadIn = isLeadInEnabled ? leadInDuration : 0
+        let totalDuration = duration + leadIn
         let sampleRate = renderFormat.sampleRate
         let totalFrames = AVAudioFramePosition((totalDuration * sampleRate).rounded(.up))
 
@@ -968,7 +1049,11 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
         // — so it needs to be synthesized into this offline pass separately,
         // spanning the whole render, to match what live playback would
         // actually sound like with the drone on.
-        var timeline = events
+        var timeline = (Self.leadInEvents(duration: leadIn) + events).map { event in
+            var shifted = event
+            shifted.time += leadIn
+            return shifted
+        }
         if isDroneEnabled {
             timeline.append(ScheduledMIDIEvent(time: 0, kind: .noteOn, note: Self.droneMIDINote, velocity: self.droneVelocity, channel: Self.droneMIDIChannel))
             timeline.append(ScheduledMIDIEvent(time: totalDuration, kind: .noteOff, note: Self.droneMIDINote, velocity: 0, channel: Self.droneMIDIChannel))

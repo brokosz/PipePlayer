@@ -77,6 +77,15 @@ struct TransportControlsView: View {
                 .toggleStyle(.button)
                 .help("Drone — a continuous bagpipe drone underneath the melody (needs a soundfont with a drone sample, like the bundled Highland Bagpipe one)")
 
+                // E for the note the lead-in plays. Not a metronome: that
+                // suggested a click track.
+                Toggle(isOn: $engine.isLeadInEnabled) {
+                    Image(systemName: "e.square")
+                }
+                .toggleStyle(.button)
+                .accessibilityLabel("Lead-in")
+                .help("Lead-in — E with the drones, making two beats with any pickup, before the tune or set starts. Included in exports.")
+
                 // HIG: a slider shows its range with icons, like Music's.
                 // Snaps to 10% marks.
                 Slider(value: $soundSettings.volume, in: 0...1, step: 0.1) {
@@ -103,7 +112,7 @@ struct TransportControlsView: View {
                 }
                 .menuStyle(.borderlessButton)
                 .fixedSize()
-                .help("Export this tune to an audio file, using the current instrument/volume/drone/tempo settings")
+                .help("Export this tune to an audio file, using the current instrument/volume/drone/lead-in/tempo settings")
 
                 Toggle(isOn: $engine.isMIDIOutputEnabled) {
                     Label("MIDI Out", systemImage: "pianokeys")
