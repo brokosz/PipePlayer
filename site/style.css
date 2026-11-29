@@ -189,6 +189,7 @@ section { padding: 96px 0; }
   box-shadow: 0 40px 90px rgba(0, 0, 0, .5), 0 0 0 1px rgba(255, 255, 255, .08);
 }
 .shot { margin: 0; }
+.shot-set { margin-top: 48px; }
 .window-bar { display: flex; gap: 8px; padding: 14px 16px; background: #34363b; }
 .window-bar span { width: 12px; height: 12px; border-radius: 50%; background: #ff5f57; }
 .window-bar span:nth-child(2) { background: #febc2e; }
@@ -207,6 +208,8 @@ section { padding: 96px 0; }
 }
 .clip:has(.playing) { border-color: rgba(244, 178, 31, .5); background: rgba(244, 178, 31, .06); }
 .clip-info { flex: 1; min-width: 0; }
+.clips-sub { margin: 56px 0 0; }
+.clips-sub + .lede { margin-top: 8px; }
 .clip-info strong { display: block; font-weight: 400; font-size: 18px; }
 .clip-info span { color: var(--faint); font-size: 14px; }
 .bar { height: 3px; border-radius: 2px; background: var(--line); margin-top: 10px; overflow: hidden; }

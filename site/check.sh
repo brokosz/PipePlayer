@@ -50,6 +50,6 @@ for ext in .bww .bmw .abc .musicxml .mxl; do
   grep -qF "$ext" index.html || fail "index.html doesn't mention $ext"
 done
 
-[ "$(grep -c 'data-audio=' index.html)" -ge 4 ] || fail "expected the hero button plus three clips"
+[ "$(grep -c 'data-audio=' index.html)" -ge 7 ] || fail "expected the hero button plus the clips"
 
 echo "site checks passed"
