@@ -36,12 +36,12 @@ jobs:
         run: |
           swift test --no-parallel 2>&1 | tail -60 || true
           HELPER="$(xcrun --find swift | sed 's#/bin/swift$#/libexec/swift/pm/swiftpm-testing-helper#')"
-          BUNDLE="$(find .build -name 'PipePlayerPackageTests.xctest' -type d | head -1)/Contents/MacOS/PipePlayerPackageTests"
+          BUNDLE="$PWD/$(find .build -name 'PipePlayerPackageTests.xctest' -type d | head -1)/Contents/MacOS/PipePlayerPackageTests"
           for i in 1 2 3; do
             echo "=== lldb attempt $i"
-            lldb --batch -o "process handle SIGTRAP -s true" -o run -k "thread backtrace all" -k "quit 1" -- \
+            lldb --batch -o run -k "thread backtrace all" -k "quit 1" -- \
               "$HELPER" --test-bundle-path "$BUNDLE" "$BUNDLE" --testing-library swift-testing 2>&1 \
-              | grep -v -E '^.(Test|Suite) .*(started|passed)' | tail -150 || true
+              | grep -v -E '(Test|Suite) .*(started|passed)' | tail -200 || true
           done
 
       # The packaged app must be stamped with a macOS 26+ SDK, or macOS
