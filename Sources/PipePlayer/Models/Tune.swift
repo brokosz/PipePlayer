@@ -180,6 +180,17 @@ struct Tune: Equatable, Codable {
     /// downstream, since only the parser knows when it *didn't* scale (a
     /// slow air in 6/8 is stated at the plain beat).
     var tempoScaleFactor: Double = 1.0
+    /// The tune type as the file writes it ("Reel.", "Slow Air",
+    /// "Competition March") — what the header shows and edits. `rhythm` is
+    /// what PipePlayer makes of it.
+    var typeText: String? = nil
+
+    /// `typeText` tidied for display: BWW writes "Reel." with a full stop.
+    var displayType: String? {
+        guard var text = typeText?.trimmingCharacters(in: .whitespaces), !text.isEmpty else { return nil }
+        while text.hasSuffix(".") { text.removeLast() }
+        return text.isEmpty ? nil : text
+    }
 
     static let empty = Tune(title: "Untitled", composer: nil, tempo: 90, timeSignature: "2/4", parts: [])
 

@@ -239,6 +239,10 @@ final class MusicXMLParser: NSObject, XMLParserDelegate {
     private var workTitle: String?
     private var movementTitle: String?
     private var composer: String?
+    /// PipePlayer's own `<miscellaneous-field name="tune-type">` — MusicXML
+    /// has no standard place for a tune type (see `TuneMetadataEditor`).
+    private var tuneType: String?
+    private var isInsideTuneTypeField = false
     private var timeSignature = "2/4"
     private var tempo: Double?
 
@@ -349,8 +353,10 @@ final class MusicXMLParser: NSObject, XMLParserDelegate {
             guard !acc.parts.isEmpty else { continue }
             // A backward repeat closes the part, so a second ending after
             // it would otherwise be stranded as its own part.
-            let tune = Tune(title: title, composer: composer, tempo: resolvedTempo, timeSignature: timeSignature, parts: acc.parts)
+            var tune = Tune(title: title, composer: composer, tempo: resolvedTempo, timeSignature: timeSignature, parts: acc.parts)
                 .normalizingEndings()
+            tune.typeText = tuneType
+            tune.rhythm = tuneType.flatMap(TuneRhythm.matching)
             voices.append(Voice(id: id, name: acc.name, tune: tune))
         }
         guard !voices.isEmpty else { throw MusicXMLParserError.noPartFound }
@@ -399,6 +405,9 @@ final class MusicXMLParser: NSObject, XMLParserDelegate {
 
         case "creator":
             isInsideCreatorComposer = (attributeDict["type"] == "composer")
+
+        case "miscellaneous-field":
+            isInsideTuneTypeField = attributeDict["name"] == "tune-type"
 
         case "note":
             guard current != nil else { return }
@@ -528,6 +537,10 @@ final class MusicXMLParser: NSObject, XMLParserDelegate {
         case "creator":
             if isInsideCreatorComposer, !text.isEmpty { composer = text }
             isInsideCreatorComposer = false
+
+        case "miscellaneous-field":
+            if isInsideTuneTypeField, !text.isEmpty { tuneType = text }
+            isInsideTuneTypeField = false
 
         case "beat-unit":
             guard isInsideMetronome, metronomeBeatUnit == nil else { break }

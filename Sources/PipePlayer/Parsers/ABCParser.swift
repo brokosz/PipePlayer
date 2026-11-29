@@ -150,7 +150,7 @@ enum ABCParser {
         }
 
         return Tune(title: title, composer: composer, tempo: tempo, timeSignature: timeSignature,
-                    parts: parts, rhythm: rhythm, tempoScaleFactor: scale)
+                    parts: parts, rhythm: rhythm, tempoScaleFactor: scale, typeText: rhythmHint)
     }
 
     /// Plays a set's tunes back to back as one tune, each at its own

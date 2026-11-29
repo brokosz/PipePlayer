@@ -117,6 +117,27 @@ final class AppState: ObservableObject {
         }
     }
 
+    // MARK: - Tune details
+
+    /// Changes the open tune's title, composer or type in its file (see
+    /// `TuneMetadataEditor`) and reloads it, carrying on from the same
+    /// place at the same tempo. Single tunes only: a tune in a set may be
+    /// in other sets too.
+    func setTuneInfo(_ field: TuneMetadataEditor.Field, to value: String) throws {
+        guard !isSet, let url = currentURL, let tune = melodyVoices.first?.tune else { return }
+        let old: String?
+        switch field {
+        case .title: old = tune.title
+        case .composer: old = tune.composer
+        case .type: old = tune.typeText
+        }
+        let new = value.trimmingCharacters(in: .whitespaces)
+        guard new != (old ?? "") else { return }
+        try TuneMetadataEditor.set(field, to: new, old: old, in: url)
+        melodyVoices = VoiceAligner.align(try TuneFileLoader.loadVoices(from: url))
+        reloadVoices()
+    }
+
     // MARK: - Harmony
 
     /// The tune's own voices, before any added harmony.

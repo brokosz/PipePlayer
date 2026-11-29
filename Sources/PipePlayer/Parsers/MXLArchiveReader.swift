@@ -40,7 +40,7 @@ enum MXLArchiveReader {
     /// Pulls the first `<rootfile full-path="...">` attribute out of
     /// container.xml with a small manual scan rather than a full XML parse
     /// — container.xml is a tiny, fixed-shape file, not worth the ceremony.
-    private static func firstRootFilePath(in containerXML: String) -> String? {
+    static func firstRootFilePath(in containerXML: String) -> String? {
         guard let tagRange = containerXML.range(of: "<rootfile") else { return nil }
         let afterTag = containerXML[tagRange.upperBound...]
         guard let attrRange = afterTag.range(of: "full-path=\"") else { return nil }

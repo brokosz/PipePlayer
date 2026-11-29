@@ -380,7 +380,7 @@ enum BWWParser {
         let scaleFactor = isFreeTempo ? 1.0 : Self.tempoScaleFactor(forTimeSignature: timeSignature)
         let tempo = baseTempo * scaleFactor
 
-        return Tune(title: title, composer: composer, tempo: tempo, timeSignature: timeSignature, parts: parts, rhythm: rhythm, tempoScaleFactor: scaleFactor)
+        return Tune(title: title, composer: composer, tempo: tempo, timeSignature: timeSignature, parts: parts, rhythm: rhythm, tempoScaleFactor: scaleFactor, typeText: rhythmHint)
             .normalizingEndings()
     }
 

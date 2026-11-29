@@ -194,7 +194,14 @@ struct ContentView: View {
             VStack(alignment: .leading) {
                 if appState.isSet {
                     HStack(spacing: 6) {
-                        SetNameField(appState: appState)
+                        InlineEditableText(
+                            text: appState.setList?.name ?? "",
+                            font: .title2.bold(),
+                            isEditable: !appState.isSetLocked,
+                            help: "Click to rename the set",
+                            commit: { try appState.renameSet(to: $0) },
+                            onError: { appState.errorMessage = $0 }
+                        )
                         Button {
                             appState.setSetLocked(!appState.isSetLocked)
                         } label: {
@@ -207,14 +214,40 @@ struct ContentView: View {
                               : "Lock the set against changes")
                         .accessibilityLabel(appState.isSetLocked ? "Unlock Set" : "Lock Set")
                     }
+                    if let setTuneTitle {
+                        Text(setTuneTitle).foregroundStyle(.secondary)
+                    }
+                } else if let tune = appState.tune {
+                    // Click any of them to change it in the tune's file.
+                    InlineEditableText(
+                        text: tune.title,
+                        font: .title2.bold(),
+                        help: "Click to change the title in the tune's file",
+                        commit: { try appState.setTuneInfo(.title, to: $0) },
+                        onError: { appState.errorMessage = $0 }
+                    )
+                    HStack(spacing: 6) {
+                        InlineEditableText(
+                            text: tune.displayType ?? "",
+                            placeholder: "Add type",
+                            editingText: tune.typeText ?? "",
+                            help: "Tune type (march, reel…) — click to change it in the tune's file",
+                            commit: { try appState.setTuneInfo(.type, to: $0) },
+                            onError: { appState.errorMessage = $0 }
+                        )
+                        Text("·").foregroundStyle(.tertiary)
+                        InlineEditableText(
+                            text: tune.composer ?? "",
+                            placeholder: "Add composer",
+                            help: "Composer — click to change it in the tune's file",
+                            commit: { try appState.setTuneInfo(.composer, to: $0) },
+                            onError: { appState.errorMessage = $0 }
+                        )
+                    }
+                    .foregroundStyle(.secondary)
                 } else {
                     Text(displayTitle)
                         .font(.title2).bold()
-                }
-                if let setTuneTitle {
-                    Text(setTuneTitle).foregroundStyle(.secondary)
-                } else if let composer = appState.tune?.composer, !composer.isEmpty {
-                    Text(composer).foregroundStyle(.secondary)
                 }
             }
             Spacer()
@@ -474,47 +507,62 @@ private extension View {
 }
 
 
-/// A set's name in the header: click it to rename the set (and its file)
-/// in place. Return or clicking away keeps the new name; Escape puts the
-/// old one back.
-private struct SetNameField: View {
-    @ObservedObject var appState: AppState
+/// Header text you click to edit in place: Return or clicking away saves,
+/// Escape cancels. The set name, and a single tune's title, type and
+/// composer. Empty, it shows `placeholder` faintly, so there's something
+/// to click.
+private struct InlineEditableText: View {
+    let text: String
+    var placeholder = ""
+    var font: Font = .body
+    /// What editing starts from, when it isn't what's shown (a BWW type's
+    /// "Reel." shows as "Reel").
+    var editingText: String?
+    var isEditable = true
+    var help = ""
+    let commit: (String) throws -> Void
+    let onError: (String) -> Void
+
     @State private var isEditing = false
     @State private var draft = ""
     @FocusState private var isFocused: Bool
 
-    private var name: String { appState.setList?.name ?? "" }
-
     var body: some View {
         if isEditing {
-            TextField("Set name", text: $draft)
+            TextField(placeholder, text: $draft)
                 .textFieldStyle(.plain)
-                .font(.title2).bold()
+                .font(font)
                 .focused($isFocused)
-                .onSubmit(commit)
+                .onSubmit(save)
                 .onExitCommand { isEditing = false }
                 .onChange(of: isFocused) { focused in
-                    if !focused && isEditing { commit() }
+                    if !focused && isEditing { save() }
                 }
                 .onAppear { isFocused = true }
-        } else if appState.isSetLocked {
-            Text(name)
-                .font(.title2).bold()
+                .frame(minWidth: 120, alignment: .leading)
+        } else if !isEditable {
+            Text(text).font(font)
         } else {
-            Text(name)
-                .font(.title2).bold()
-                .contentShape(Rectangle())
-                .onTapGesture {
-                    draft = name
-                    isEditing = true
+            Group {
+                if text.isEmpty {
+                    Text(placeholder).foregroundStyle(.tertiary)
+                } else {
+                    Text(text)
                 }
-                .help("Click to rename the set")
+            }
+            .font(font)
+            .contentShape(Rectangle())
+            .onTapGesture {
+                draft = editingText ?? text
+                isEditing = true
+            }
+            .help(help)
         }
     }
 
-    private func commit() {
+    private func save() {
         isEditing = false
-        guard draft != name else { return }
-        do { try appState.renameSet(to: draft) } catch { appState.errorMessage = error.localizedDescription }
+        guard draft != (editingText ?? text) else { return }
+        do { try commit(draft) } catch { onError(error.localizedDescription) }
     }
 }
