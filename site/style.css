@@ -65,6 +65,7 @@ section { padding: 96px 0; }
 .brand img { border-radius: 8px; }
 .top-link { color: var(--muted); text-decoration: none; font-weight: 400; }
 .top-link:hover { color: var(--text); }
+.top-links { display: flex; gap: 22px; }
 
 .hero-body {
   display: grid;
@@ -187,6 +188,7 @@ section { padding: 96px 0; }
   background: #282a2e;
   box-shadow: 0 40px 90px rgba(0, 0, 0, .5), 0 0 0 1px rgba(255, 255, 255, .08);
 }
+.shot { margin: 0; }
 .window-bar { display: flex; gap: 8px; padding: 14px 16px; background: #34363b; }
 .window-bar span { width: 12px; height: 12px; border-radius: 50%; background: #ff5f57; }
 .window-bar span:nth-child(2) { background: #febc2e; }

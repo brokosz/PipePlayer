@@ -34,6 +34,8 @@ jobs:
           V="${GITHUB_SHA::8}"
           sed -i -E "s#href=\"style\.css\"#href=\"style.css?v=$V\"#; s#src=\"main\.js\"#src=\"main.js?v=$V\"#" site/index.html
           grep -q "style.css?v=$V" site/index.html && grep -q "main.js?v=$V" site/index.html
+          sed -i -E "s#href=\"(style|guide)\.css\"#href=\"\1.css?v=$V\"#g" site/guide.html
+          grep -q "guide.css?v=$V" site/guide.html
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

@@ -1,0 +1,459 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PipePlayer User Guide</title>
+  <meta name="description" content="How to use every part of PipePlayer: playing tunes, tempo, looping, lead-in, drones, harmonies, sets, sharing, export, sounds and MIDI.">
+  <meta name="theme-color" content="#0b3530">
+  <link rel="icon" type="image/png" href="img/favicon.png">
+  <link rel="apple-touch-icon" href="img/icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@200;300;400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="guide.css">
+</head>
+<body>
+
+<header class="guide-head">
+  <nav class="top">
+    <a class="brand" href="index.html"><img src="img/icon.png" alt="" width="32" height="32"> PipePlayer</a>
+    <a class="top-link" href="https://github.com/brokosz/PipePlayer/releases/latest/download/PipePlayer.zip">Download</a>
+  </nav>
+  <div class="intro">
+    <h1>User <em>guide</em></h1>
+    <p>Everything PipePlayer does and how to do it, from pressing play on your first tune to sharing a locked competition set with the band.</p>
+  </div>
+</header>
+
+<div class="tartan-rule" aria-hidden="true"></div>
+
+<div class="guide">
+  <details class="toc" open>
+    <summary>Contents</summary>
+    <ol>
+      <li><a href="#start">Getting started</a></li>
+      <li><a href="#window">The window</a></li>
+      <li><a href="#playing">Playing</a></li>
+      <li><a href="#tempo">Tempo</a></li>
+      <li><a href="#looping">Looping</a></li>
+      <li><a href="#lead-in">Lead-in</a></li>
+      <li><a href="#drones">Drones</a></li>
+      <li><a href="#harmonies">Harmonies</a></li>
+      <li><a href="#details">Tune details</a></li>
+      <li><a href="#tabs">Tabs and windows</a></li>
+      <li><a href="#sets">Sets</a></li>
+      <li><a href="#locking">Locking a set</a></li>
+      <li><a href="#sharing">Sharing sets</a></li>
+      <li><a href="#export">Exporting audio</a></li>
+      <li><a href="#sound">Sound and instruments</a></li>
+      <li><a href="#midi">MIDI Out</a></li>
+      <li><a href="#settings">Settings</a></li>
+      <li><a href="#updates">Updates</a></li>
+      <li><a href="#how">How tunes are played</a></li>
+      <li><a href="#shortcuts">Menus and shortcuts</a></li>
+      <li><a href="#trouble">Troubleshooting</a></li>
+      <li><a href="#privacy">Privacy and support</a></li>
+    </ol>
+  </details>
+
+  <main class="guide-body">
+
+    <section id="start">
+      <h2>Getting started</h2>
+      <h3>Install</h3>
+      <ol>
+        <li><a href="https://github.com/brokosz/PipePlayer/releases/latest/download/PipePlayer.zip">Download PipePlayer</a> and unzip it.</li>
+        <li>Drag <code>PipePlayer.app</code> into your Applications folder.</li>
+        <li>Open it. It's signed and notarized by Apple, so there are no warnings.</li>
+      </ol>
+      <p>PipePlayer needs a Mac with Apple silicon running macOS 13 or later.</p>
+
+      <h3>Open a tune</h3>
+      <p>Any of these work:</p>
+      <ul>
+        <li><b>File → Open…</b> (<kbd>⌘O</kbd>) and pick one or more files.</li>
+        <li>Drag a file onto the PipePlayer window or its Dock icon.</li>
+        <li>Double-click a tune file in the Finder, if PipePlayer is set to open that kind of file.</li>
+        <li><b>File → Open Recent</b> for anything you've opened before.</li>
+      </ul>
+      <p>Then press the play button.</p>
+
+      <h3>Files it opens</h3>
+      <table class="ref">
+        <tr><th>File</th><th>Made by</th></tr>
+        <tr><td><code>.bww</code></td><td>Bagpipe Music Writer, Bagpipe Musicworks Gold, Bagpipe Reader</td></tr>
+        <tr><td><code>.bmw</code></td><td>Older Bagpipe Music Writer</td></tr>
+        <tr><td><code>.abc</code></td><td>ABC notation. A file with several tunes plays them back to back.</td></tr>
+        <tr><td><code>.musicxml</code>, <code>.xml</code>, <code>.mxl</code></td><td>Ensemble, MuseScore and any app that exports MusicXML. Arrangements with several parts play all of them.</td></tr>
+        <tr><td><code>.pipeset</code></td><td>A PipePlayer set (see <a href="#sets">Sets</a>)</td></tr>
+        <tr><td><code>.pipepack</code></td><td>A shared PipePlayer set with its tunes inside (see <a href="#sharing">Sharing sets</a>)</td></tr>
+      </table>
+      <p>Playing a tune never changes its file. The only things that write to a tune file are the title, type and composer edits described in <a href="#details">Tune details</a>.</p>
+    </section>
+
+    <section id="window">
+      <h2>The window</h2>
+      <figure class="shot guide-shot">
+        <img src="img/screenshot.png" alt="PipePlayer playing Atholl Highlanders: title, type and composer at the top, the two parts with part 1 filling, the time slider, and the transport row with drone and lead-in on, then tempo and instrument." width="2302" height="1208" loading="lazy">
+      </figure>
+      <p>From top to bottom:</p>
+      <ul>
+        <li><b>Header.</b> The tune's title, and under it the tune type and composer. In a set, the set's name, a padlock, and the tune that's playing. <b>Open…</b> on the right opens more tunes.</li>
+        <li><b>Set list</b> (sets only). The tunes in the set, in playing order, each with its tempo.</li>
+        <li><b>Parts bar.</b> One block per part, sized by length, filling as it plays. The current part is highlighted. In a set, tune names run along the top. Under it a line says where you are, for example “Part 2 of 4 (repeat, 2nd time)”.</li>
+        <li><b>Voices</b> (when there's more than one). A checkbox per voice to mute it.</li>
+        <li><b>Time slider.</b> Drag to move through the tune.</li>
+        <li><b>Transport row.</b> Stop, Play/Pause, Loop, Drone, Lead-in (the <b>E</b> button), Volume, Export and MIDI Out.</li>
+        <li><b>Tempo</b> and <b>Instrument</b>.</li>
+      </ul>
+      <p>Hover over any button to see what it does. While a tune plays, the tab's title shows a speaker 🔊.</p>
+    </section>
+
+    <section id="playing">
+      <h2>Playing</h2>
+      <ul>
+        <li><b>Play/Pause</b> starts and pauses. Pausing keeps your place.</li>
+        <li><b>Stop</b> stops and goes back to the start.</li>
+        <li><b>Click a part</b> in the parts bar to jump to its start. In a set, click a tune's name above the bar to jump to that tune.</li>
+        <li><b>Drag the time slider</b> to move anywhere.</li>
+      </ul>
+      <p>Only one tune plays at a time. Starting a tune in one tab stops whatever is playing in another.</p>
+
+      <h3>Media keys</h3>
+      <p>The play/pause key (<kbd>F8</kbd>) works on whichever tab is playing. If nothing is playing, it goes to the tab you played last, or the one you brought to the front since. <kbd>F7</kbd> and <kbd>F9</kbd> skip back and forward 10 seconds. The tune also shows in Control Center's Now Playing.</p>
+    </section>
+
+    <section id="tempo">
+      <h2>Tempo</h2>
+      <p>The tempo is in beats per minute, counted the way pipers count the tune: quarter notes in 2/4 and 3/4, dotted quarters in 6/8 and other compound times, half notes in cut time.</p>
+      <ul>
+        <li>Type a number in the <b>Tempo</b> box and press <kbd>Return</kbd>, or use the arrows beside it.</li>
+        <li>Anything from 20 to 248.</li>
+        <li>You can change it while the tune plays. It carries on from the same place.</li>
+      </ul>
+      <p>A tune starts at the tempo its file gives. When the file doesn't give one, PipePlayer uses a usual tempo for the tune type: a march slower than a jig.</p>
+      <h3>Where the tempo is kept</h3>
+      <ul>
+        <li><b>A single tune:</b> the tab remembers your tempo, even after you quit. The tune file is never changed.</li>
+        <li><b>A set:</b> each tune's tempo is saved in the set, unless the set is <a href="#locking">locked</a>.</li>
+      </ul>
+    </section>
+
+    <section id="looping">
+      <h2>Looping</h2>
+      <p>Each click of the loop button moves to the next setting:</p>
+      <table class="ref">
+        <tr><th>Setting</th><th>What loops</th></tr>
+        <tr><td>Off</td><td>Nothing. Plays once and stops.</td></tr>
+        <tr><td>Tune / set</td><td>The whole tune, or the whole set.</td></tr>
+        <tr><td>This tune (sets only)</td><td>The tune that's playing. Click another tune to loop that one instead.</td></tr>
+        <tr><td>Part</td><td>The part that's playing. The button shows a small 1.</td></tr>
+      </table>
+
+      <h3>Looping parts</h3>
+      <ul>
+        <li>In part looping, <b>click a part</b> to loop that one instead.</li>
+        <li><b>Shift-click</b> a part to loop from the current part to that one: parts 2 to 3 of 4, 2 to 5 of 6, whatever you need. It works in either direction, and turns part looping on if it was off.</li>
+        <li><b>Shift-click again</b> to move the far end. The part you started from stays put.</li>
+        <li>Click inside the looped parts to jump there and keep looping. Click outside them to loop just the part you clicked.</li>
+        <li>In a set, a run of parts can cross into the next tune, for example the last part of one tune and the first part of the next, to practise the change.</li>
+      </ul>
+      <p>Looped parts are outlined, and the line under the bar says what's looping, such as “Looping Parts 2–4”. The loop comes round with no gap, and you can change the tempo while it loops.</p>
+    </section>
+
+    <section id="lead-in">
+      <h2>Lead-in</h2>
+      <p>Turn on the <b>E</b> button to hear the drones strike in and a held E before the tune starts, the way a band starts a tune.</p>
+      <ul>
+        <li>The E and any pickup make two beats together. In 2/4 with an eighth-note pickup, that's 1½ beats of E, then the pickup. With no pickup, it's two full beats. If the pickup is already two beats or more, there's no E.</li>
+        <li>The beat is the tune's own: a quarter in 2/4, a dotted quarter in 6/8.</li>
+        <li>It plays only when you start from the very beginning: not before each tune of a set, not when a loop comes round, and not when you start partway through.</li>
+        <li>The drones sound during the lead-in when the drone is on.</li>
+        <li>When it's on, it's included in exports and sent over MIDI Out.</li>
+      </ul>
+      <p>It's set per tab and starts off.</p>
+    </section>
+
+    <section id="drones">
+      <h2>Drones</h2>
+      <p>The drone button adds a continuous drone under the tune. It starts with the tune and stops with it, and carries on through loops without a break.</p>
+      <ul>
+        <li>The drone needs a sound that has a drone in it, such as the Highland bagpipe SoundFont that comes with PipePlayer. With Apple's General MIDI sounds you'll get an unrelated low note, or nothing.</li>
+        <li>Set how loud it is with <b>Drone level</b> in <b>Settings → Sound</b>.</li>
+        <li>Exports include the drone when it's on.</li>
+      </ul>
+    </section>
+
+    <section id="harmonies">
+      <h2>Harmonies</h2>
+      <p>Play seconds or another harmony along with a tune. The harmony follows the tune's tempo and repeats.</p>
+      <h3>Add a harmony</h3>
+      <ul>
+        <li>Drag the harmony file onto the <b>right half</b> of the window, onto <b>Add as Harmony</b>, or</li>
+        <li><b>File → Add Harmony…</b> (<kbd>⌥⌘O</kbd>).</li>
+      </ul>
+      <p>Each harmony gets a checkbox under <b>Voices</b>. Untick it to mute that harmony, or tick it again to bring it back. You can mute the melody too, to hear only the seconds. Adding the same file again replaces it rather than doubling it.</p>
+      <h3>Remove a harmony</h3>
+      <p>Click the <b>×</b> next to its checkbox, or right-click the checkbox and choose <b>Remove Harmony</b>.</p>
+      <h3>Arrangements</h3>
+      <p>A MusicXML file with several parts, such as a quartet arrangement, opens with all its parts playing and a mute checkbox for each.</p>
+      <h3>How loud</h3>
+      <p>Harmonies play a little under the melody. Set how much with <b>Harmony level</b> in <b>Settings → Sound</b>.</p>
+      <p>A tab remembers its harmonies and mutes after you quit. To keep a tune and its seconds together as a file, use <b>File → Save as Set…</b> (see <a href="#sets">Sets</a>).</p>
+    </section>
+
+    <section id="details">
+      <h2>Tune details</h2>
+      <p>With a single tune open, its title, type and composer can be changed right in the header.</p>
+      <ol>
+        <li>Click the title, the type or the composer. If there's no type or composer yet, click the faint <b>Add type</b> or <b>Add composer</b>.</li>
+        <li>Type the new text.</li>
+        <li>Press <kbd>Return</kbd> or click somewhere else to save. Press <kbd>Esc</kbd> to cancel.</li>
+      </ol>
+      <p>Clear the type or composer to remove it.</p>
+      <div class="note">
+        <p><b>This changes the tune's file.</b> Only the one line or tag that holds that detail changes, and the rest of the file stays exactly as it was, so it still opens the same in Bagpipe Reader, MuseScore or wherever it came from. The file's name doesn't change.</p>
+      </div>
+      <ul>
+        <li><b>The type changes how the tune plays.</b> Change “Reel” to “Strathspey” and it's played pointed like a strathspey.</li>
+        <li><b>BWW files</b> can't hold quotation marks. A full stop that BWW files often put after the type (“Reel.”) is hidden in the header but kept in the file.</li>
+        <li><b>MusicXML files</b> have no standard place for a tune type. PipePlayer saves it where only PipePlayer reads it, so MuseScore and Ensemble won't show it. The title and composer are standard, and the title and composer printed on the score update too.</li>
+        <li><b>ABC files holding more than one tune</b> can't be edited.</li>
+        <li><b>Tunes in a set</b> can't be edited from the set, because the same file may be in other sets. Open the tune by itself to change it.</li>
+      </ul>
+      <p>Playback carries on from the same place at the same tempo when you edit, and harmonies stay.</p>
+    </section>
+
+    <section id="tabs">
+      <h2>Tabs and windows</h2>
+      <ul>
+        <li>Each tune or set opens in its own tab.</li>
+        <li>Opening something that's already open switches to its tab.</li>
+        <li><b>File → New Window</b> (<kbd>⌘N</kbd>) opens another window. Drag tabs between windows as in any Mac app.</li>
+        <li><b>File → Close Tune</b> empties a single tune's tab without closing the tab.</li>
+      </ul>
+      <p>When you quit and open PipePlayer again, your tabs come back with the same tempo, muted voices and harmonies. To start fresh each time instead, turn off <b>Reopen tabs at launch</b> in <b>Settings → General</b>.</p>
+    </section>
+
+    <section id="sets">
+      <h2>Sets</h2>
+      <p>A set is a list of tunes played straight through, each once, each at its own tempo, the next coming in on the beat. Use one for an MSR, a medley, or a few jigs to hear how they sit together.</p>
+
+      <h3>Make a set</h3>
+      <ul>
+        <li><b>File → New Set</b> (<kbd>⇧⌘N</kbd>) starts an empty set. Add tunes with <b>+</b> or by dropping them on the window.</li>
+        <li><b>File → Make Set</b> turns the open tune into a set, keeping its tempo and harmonies.</li>
+        <li>With a tune open, drag a second tune onto the <b>bottom</b> of the window, onto <b>Start a Set with Both</b>.</li>
+        <li><b>File → Save as Set…</b> saves the open tune and its harmonies as a one-tune set, so they open together next time.</li>
+      </ul>
+
+      <h3>Save it</h3>
+      <p>A new set is untitled until you save it with <b>File → Save Set…</b> (<kbd>⌘S</kbd>). Save it next to your tunes. After that, every change saves itself as you go.</p>
+      <p>The set is a <code>.pipeset</code> file. It stores where each tune is relative to the set, so you can move or copy a folder that holds the set and its tunes, and it still opens.</p>
+
+      <h3>Edit a set</h3>
+      <ul>
+        <li><b>Add tunes:</b> click <b>+</b>, or drag files onto the <b>left half</b> of the window, onto <b>Add to Set</b>.</li>
+        <li><b>Remove a tune:</b> select it and click <b>−</b>, press <kbd>Delete</kbd>, or right-click it and choose <b>Remove from Set</b>.</li>
+        <li><b>Reorder:</b> drag tunes up and down the list.</li>
+        <li><b>Jump to a tune:</b> click it in the list.</li>
+        <li><b>Set a tune's tempo:</b> change the tempo while that tune is playing. The tempo shows on the right of its row.</li>
+        <li><b>Rename the set:</b> click its name in the header, type, and press <kbd>Return</kbd>. The set's file is renamed too.</li>
+      </ul>
+
+      <h3>Harmonies in a set</h3>
+      <p>Each tune in a set can have its own harmonies:</p>
+      <ul>
+        <li>Right-click the tune in the list and choose <b>Add Harmony…</b>, or</li>
+        <li>drag the harmony onto the <b>right half</b> of the window while that tune is playing.</li>
+      </ul>
+      <p>Harmonies show under the tune's name in the list. Remove one from the tune's right-click menu.</p>
+
+      <h3>Missing tunes</h3>
+      <p>If a tune file has moved or been deleted, its row is dimmed and says why, and the rest of the set still plays. Put the file back, or remove the row.</p>
+    </section>
+
+    <section id="locking">
+      <h2>Locking a set</h2>
+      <p>Click the padlock next to the set's name to guard the set against accidental changes. Click it again to unlock.</p>
+      <p>While a set is locked:</p>
+      <ul>
+        <li>Tunes can't be added, removed or reordered.</li>
+        <li>The set can't be renamed, and harmonies can't be added or removed.</li>
+        <li>Dropping a file on the window opens it instead of adding it.</li>
+        <li><b>You can still change the tempo</b> to practise, but the set keeps its own tempos. The next time you open the set, every tune is back at its saved tempo.</li>
+      </ul>
+      <p>The lock is saved in the set. A locked set you send someone opens locked for them too. It's there to prevent slips, not to stop anyone: anyone can click the padlock to unlock it.</p>
+    </section>
+
+    <section id="sharing">
+      <h2>Sharing sets</h2>
+      <p>To send a set to someone, use <b>File → Export Set…</b>. It saves a <code>.pipepack</code>: one file holding the set and every tune and harmony it plays.</p>
+      <ul>
+        <li>Double-click a <code>.pipepack</code> to open it in PipePlayer. There's nothing to unzip.</li>
+        <li>An opened pack works like any set, and edits save back into the pack. A tune you add from elsewhere is copied in, so the pack stays complete.</li>
+        <li>If a tune in the set can't be found when you export, the pack is saved without it and PipePlayer tells you which tunes were left out.</li>
+      </ul>
+      <p>A <code>.pipepack</code> is an ordinary zip file. Rename it to end in <code>.zip</code> and any Mac or PC can unzip it to get at the tune files.</p>
+    </section>
+
+    <section id="export">
+      <h2>Exporting audio</h2>
+      <p>Save what you're hearing as an audio file, to send to the band or play along with on your phone.</p>
+      <ol>
+        <li>Click the export button (the square with an arrow) and choose a format: <b>WAV</b> (uncompressed), <b>AAC</b> (<code>.m4a</code>) or <b>MP4</b>.</li>
+        <li>Pick a name and a place to save it.</li>
+      </ol>
+      <p>The export uses everything as it's set now: instrument, volume, tempo, muted voices, drone and lead-in. A set exports as one file, all its tunes in order.</p>
+      <ul>
+        <li>It plays through once, whatever the loop setting.</li>
+        <li>It's much faster than real time and silent while it works. A progress bar shows how far it's got.</li>
+        <li><b>Cancel</b> stops it. The part already written is kept.</li>
+      </ul>
+    </section>
+
+    <section id="sound">
+      <h2>Sound and instruments</h2>
+      <p>Choose what PipePlayer plays through in <b>Settings → Sound</b> (<kbd>⌘,</kbd>). The choice applies to every tab.</p>
+      <table class="ref">
+        <tr><th>Source</th><th>What it is</th></tr>
+        <tr><td>SoundFont</td><td>A <code>.sf2</code> or <code>.dls</code> sound file. PipePlayer comes with a Highland bagpipe SoundFont, <b>FreesoundGHB</b>, with chanter and drones. It's the default.</td></tr>
+        <tr><td>Built-in</td><td>Apple's General MIDI sounds, built into macOS. These include a bagpipe, but no drone.</td></tr>
+        <tr><td>Plugin</td><td>Any Audio Unit instrument installed on your Mac.</td></tr>
+      </table>
+
+      <h3>SoundFonts</h3>
+      <ul>
+        <li>Choose <b>SoundFont</b>, then use the menu beside it: pick a recent one, or <b>Choose…</b> to open a new one.</li>
+        <li>A SoundFont you open is copied into <code>~/Library/SoundFonts</code>, so it keeps working if the original moves. A file already in that folder is used where it is.</li>
+        <li><b>Show in Finder</b> shows the current SoundFont's file. <b>Clear Menu</b> empties the recent list.</li>
+      </ul>
+
+      <h3>Instrument</h3>
+      <p>The <b>Instrument</b> menu in the main window picks a sound from the current source: the SoundFont's own instruments (such as chanter or smallpipes), or Apple's 128 General MIDI instruments. Each tab can use a different instrument.</p>
+
+      <h3>Plugins</h3>
+      <ul>
+        <li>Choose <b>Plugin</b> and pick an instrument from the menu. Plugins load separately from PipePlayer, so a plugin that crashes can't take PipePlayer down with it.</li>
+        <li>In the main window, <b>Edit Plugin…</b> opens the plugin's own window to choose its sounds. Each tab sets this separately.</li>
+        <li>If a plugin won't load, PipePlayer falls back to the built-in sound and Settings says why.</li>
+      </ul>
+
+      <h3>Levels</h3>
+      <ul>
+        <li><b>Volume</b>, in the main window, sets the overall level.</li>
+        <li><b>Drone level</b> and <b>Harmony level</b>, in Settings, set the drone and the harmonies against the melody.</li>
+      </ul>
+      <p>All three sliders snap to 10% steps, so it's easy to get back to the same level.</p>
+    </section>
+
+    <section id="midi">
+      <h2>MIDI Out</h2>
+      <p>Click <b>MIDI Out</b> to send the tune to another app or a hardware synth, in time with playback. PipePlayer appears as a MIDI source named <b>PipePlayer</b> in Logic, GarageBand, MainStage, a notation app, or Audio MIDI Setup.</p>
+      <ul>
+        <li>Each voice is on its own MIDI channel, starting with channel 1 for the melody. The drone is on channel 16, as note 36 (C1).</li>
+        <li>The lead-in goes out too, when it's on.</li>
+        <li>MIDI Out is set per tab.</li>
+      </ul>
+    </section>
+
+    <section id="settings">
+      <h2>Settings</h2>
+      <p><b>PipePlayer → Settings…</b> (<kbd>⌘,</kbd>)</p>
+      <h3>Sound</h3>
+      <p>Sound source, SoundFont or plugin, drone level and harmony level. See <a href="#sound">Sound and instruments</a>.</p>
+      <h3>General</h3>
+      <ul>
+        <li><b>Reopen tabs at launch:</b> bring back your tabs when PipePlayer opens.</li>
+        <li><b>Check for updates automatically:</b> see <a href="#updates">Updates</a>.</li>
+        <li><b>Buy me a coffee on Ko-fi:</b> if PipePlayer has earned a spot in your practice.</li>
+      </ul>
+    </section>
+
+    <section id="updates">
+      <h2>Updates</h2>
+      <p>PipePlayer updates itself. With <b>Check for updates automatically</b> on, it checks each time it opens and once a day while it's open, and asks before installing anything. It says nothing unless there's an update.</p>
+      <p>The first time, on the second launch, PipePlayer asks whether to check automatically. To check right away, choose <b>PipePlayer → Check for Updates…</b>.</p>
+    </section>
+
+    <section id="how">
+      <h2>How tunes are played</h2>
+      <p>PipePlayer plays tunes the way a piper would rather than note for note as written.</p>
+      <ul>
+        <li><b>Embellishments</b> (doublings, throws, grips, taorluaths, birls, strikes, crunluaths and the rest) are played from a table of what pipers actually play.</li>
+        <li><b>Strathspeys</b> are played pointed, sharper than the written dotted rhythm.</li>
+        <li><b>Repeated notes</b> with no embellishment between them are held as one note, since a chanter can't sound the same note twice without one.</li>
+        <li><b>Repeats and first and second endings</b> are played in order, and the parts bar follows them.</li>
+        <li><b>Harmonies</b> are lined up with the melody part by part, so seconds with a slightly different bar count still stay together.</li>
+      </ul>
+    </section>
+
+    <section id="shortcuts">
+      <h2>Menus and shortcuts</h2>
+      <table class="ref">
+        <tr><th>Command</th><th>What it does</th></tr>
+        <tr><td><kbd>⌘N</kbd> New Window</td><td>Opens a new window.</td></tr>
+        <tr><td><kbd>⇧⌘N</kbd> New Set</td><td>Starts an empty set.</td></tr>
+        <tr><td><kbd>⌘O</kbd> Open…</td><td>Opens tunes, sets and packs.</td></tr>
+        <tr><td><kbd>⌥⌘O</kbd> Add Harmony…</td><td>Adds a harmony to the tune that's playing.</td></tr>
+        <tr><td><kbd>⌘S</kbd> Save Set…</td><td>Saves a new set for the first time.</td></tr>
+        <tr><td>Export Set…</td><td>Saves the set as a <code>.pipepack</code> to share.</td></tr>
+        <tr><td>Make Set</td><td>Turns the open tune into a set.</td></tr>
+        <tr><td>Save as Set…</td><td>Saves the open tune and its harmonies as a set.</td></tr>
+        <tr><td>Open Recent</td><td>Files you've opened before.</td></tr>
+        <tr><td>Close Tune</td><td>Empties a single tune's tab.</td></tr>
+        <tr><td><kbd>⌘,</kbd> Settings…</td><td>Sound and General settings.</td></tr>
+        <tr><td>Check for Updates…</td><td>In the PipePlayer menu.</td></tr>
+        <tr><td><kbd>F7</kbd> <kbd>F8</kbd> <kbd>F9</kbd></td><td>Back 10 seconds, play/pause, forward 10 seconds.</td></tr>
+        <tr><td><kbd>Shift</kbd>-click a part</td><td>Loops a run of parts.</td></tr>
+      </table>
+      <p>The <b>Help</b> menu links to the PipePlayer website, where this guide lives.</p>
+    </section>
+
+    <section id="trouble">
+      <h2>Troubleshooting</h2>
+      <h3>There's no drone</h3>
+      <p>The sound you're using has no drone. Choose the bundled <b>FreesoundGHB</b> SoundFont in <b>Settings → Sound</b>, and check <b>Drone level</b> isn't at zero.</p>
+      <h3>A file won't open</h3>
+      <p>PipePlayer says why. Very old binary <code>.bmw</code> files can't be read; open them in Bagpipe Music Writer and save them as <code>.bww</code>. Check that the file ends in one of the extensions listed in <a href="#start">Getting started</a>.</p>
+      <h3>A tune plays wrongly</h3>
+      <p>Check the tune type in the header: a tune marked as a strathspey is played pointed, and a missing tempo falls back to the usual one for its type. If it still sounds wrong, <a href="https://github.com/brokosz/PipePlayer/issues">report it</a> with the file attached.</p>
+      <h3>My SoundFont or plugin is gone</h3>
+      <p>If PipePlayer can't find your SoundFont (on a drive that isn't connected, say) or can't load your plugin, it uses the built-in sound and Settings explains why. Your choice comes back once the file or plugin is available again.</p>
+      <h3>MIDI Out is greyed out</h3>
+      <p>macOS couldn't create PipePlayer's MIDI source. Quit and reopen PipePlayer.</p>
+      <h3>A set's tune is dimmed</h3>
+      <p>Its file has moved or been deleted. Put it back where it was, or remove it from the set and add it again from its new place.</p>
+      <h3>I can't change anything in a set</h3>
+      <p>It's locked. Click the padlock next to its name.</p>
+    </section>
+
+    <section id="privacy">
+      <h2>Privacy and support</h2>
+      <p>PipePlayer collects nothing: no account, no analytics. The only thing it fetches from the internet is the update check, from GitHub. It remembers your recent files, open tabs and settings on your Mac.</p>
+      <p>PipePlayer is free and open source. If it's earned a spot in your practice, you can <a href="https://ko-fi.com/brokosz">buy me a coffee on Ko-fi</a>. Problems and ideas go on <a href="https://github.com/brokosz/PipePlayer/issues">GitHub</a>.</p>
+    </section>
+
+  </main>
+</div>
+
+<footer>
+  <img src="img/icon.png" alt="" width="40" height="40">
+  <p>PipePlayer is free and open source under the MIT license.</p>
+  <div class="tip">
+    <span>Use it and like it?</span>
+    <a class="kofi" href="https://ko-fi.com/brokosz"><img src="img/kofi-cup.png" alt="" width="22" height="18">Support me on Ko-fi</a>
+  </div>
+  <p><a href="index.html">Home</a> · <a href="https://github.com/brokosz/PipePlayer">Source on GitHub</a> · <a href="https://github.com/brokosz/PipePlayer/issues">Report a problem</a></p>
+</footer>
+
+<script>
+  // Contents start folded on a phone; open beside the guide on a wide screen.
+  if (window.matchMedia('(max-width: 820px)').matches) {
+    document.querySelector('.toc').removeAttribute('open');
+  }
+</script>
+</body>
+</html>

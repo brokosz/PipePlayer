@@ -5,17 +5,25 @@ cd "$(dirname "$0")"
 
 fail() { echo "FAIL: $*"; exit 1; }
 
-for f in index.html style.css main.js; do
+for f in index.html style.css main.js guide.html guide.css; do
   [ -f "$f" ] || fail "missing $f"
 done
 
-# Every relative src/href/data-audio in the page points at a real file.
-grep -oE '(src|href|data-audio)="[^"#]+"' index.html | sed -E 's/^[^"]*"//; s/"$//' | while read -r ref; do
-  case "$ref" in
-    http*|mailto:*|//*) continue ;;
-  esac
-  [ -e "$ref" ] || fail "index.html references missing file: $ref"
+# Every relative src/href/data-audio in each page points at a real file.
+for page in index.html guide.html; do
+  grep -oE '(src|href|data-audio)="[^"#]+"' "$page" | sed -E 's/^[^"]*"//; s/"$//' | while read -r ref; do
+    case "$ref" in
+      http*|mailto:*|//*) continue ;;
+    esac
+    [ -e "$ref" ] || fail "$page references missing file: $ref"
+  done
 done
+
+# Every in-page link in the guide lands on a section.
+grep -oE 'href="#[^"]+"' guide.html | sed -E 's/href="#//; s/"$//' | sort -u | while read -r id; do
+  grep -q "id=\"$id\"" guide.html || fail "guide.html links to missing section: #$id"
+done
+grep -q 'href="guide.html"' index.html || fail "index.html doesn't link to the guide"
 
 # Downloads always get the latest release: the button downloads the zip
 # directly, other links go to the latest release page.
