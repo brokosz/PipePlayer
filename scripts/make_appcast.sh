@@ -25,7 +25,7 @@ printf '%s\n' \
   '<rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">' \
   '  <channel>' \
   '    <title>PipePlayer</title>' \
-  '    <link>https://brokosz.github.io/PipePlayer/</link>' \
+  '    <link>https://pipeplayer.app/</link>' \
   '    <item>' \
   "      <title>Version ${VERSION}</title>" \
   "      <pubDate>${PUB_DATE}</pubDate>" \

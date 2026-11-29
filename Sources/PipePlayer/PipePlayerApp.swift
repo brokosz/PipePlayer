@@ -52,8 +52,8 @@ struct PipePlayerApp: App {
 
 /// Where the Help menu and Settings send people.
 enum Links {
-    static let website = URL(string: "https://brokosz.github.io/PipePlayer/")!
-    static let guide = URL(string: "https://brokosz.github.io/PipePlayer/guide.html")!
+    static let website = URL(string: "https://pipeplayer.app/")!
+    static let guide = URL(string: "https://pipeplayer.app/guide.html")!
     static let kofi = URL(string: "https://ko-fi.com/brokosz")!
 }
 
