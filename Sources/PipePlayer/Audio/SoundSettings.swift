@@ -49,6 +49,11 @@ final class SoundSettings: ObservableObject {
     static let maxRecentSoundFonts = 10
     /// Where the SoundFont choice lived before Settings existed.
     static let legacySoundFontKey = "PipePlayer.customSoundFontPath"
+    /// Set once the bundled SoundFont has been added to Recents for someone
+    /// who already had a saved choice, so clearing the menu sticks.
+    static let bundledSoundFontOfferedKey = "PipePlayer.bundledSoundFontOffered"
+    /// The SoundFont that ships inside the app (CC0 Highland pipes samples).
+    static let bundledSoundFontName = "FreesoundGHB"
 
     @Published var source: SoundSource {
         didSet {
@@ -76,17 +81,30 @@ final class SoundSettings: ObservableObject {
     init(
         defaults: UserDefaults,
         installedPlugins: @escaping () -> [PluginID] = { AudioUnitCatalog.availableInstruments().map(PluginID.init) },
-        fileExists: @escaping (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }
+        fileExists: @escaping (String) -> Bool = { FileManager.default.fileExists(atPath: $0) },
+        bundledSoundFont: () -> URL? = { Bundle.main.url(forResource: SoundSettings.bundledSoundFontName, withExtension: "sf2") },
+        installSoundFont: (URL) throws -> URL = { try SoundFontLibrary.install($0) }
     ) {
         self.defaults = defaults
         self.installedPlugins = installedPlugins
         self.fileExists = fileExists
 
+        // The bundled SoundFont, copied into ~/Library/SoundFonts like any
+        // chosen one so it survives the app being moved. nil in `swift run`
+        // and tests, or if the copy fails -- then it's the built-in sound.
+        let bundled = bundledSoundFont().flatMap { try? installSoundFont($0).path }
+
+        var hadSavedChoice = true
         if let data = defaults.data(forKey: Self.sourceKey),
            let saved = try? JSONDecoder().decode(SoundSource.self, from: data) {
             source = saved
         } else if let legacy = defaults.string(forKey: Self.legacySoundFontKey) {
             source = .soundFont(path: legacy)
+        } else if let bundled {
+            // Not persisted: someone who never picks keeps following
+            // whatever the app ships.
+            source = .soundFont(path: bundled)
+            hadSavedChoice = false
         } else {
             source = .builtIn
         }
@@ -96,6 +114,15 @@ final class SoundSettings: ObservableObject {
 
         recentSoundFonts = (defaults.stringArray(forKey: Self.recentSoundFontsKey) ?? []).filter(fileExists)
         if case .soundFont(let path) = source, fileExists(path) { rememberSoundFont(path) }
+        // Someone who'd already chosen a sound before the app bundled one
+        // gets it at the end of Recents, once, so they can find it.
+        if hadSavedChoice, let bundled, !defaults.bool(forKey: Self.bundledSoundFontOfferedKey) {
+            if !recentSoundFonts.contains(bundled), recentSoundFonts.count < Self.maxRecentSoundFonts {
+                recentSoundFonts.append(bundled)
+                defaults.set(recentSoundFonts, forKey: Self.recentSoundFontsKey)
+            }
+            defaults.set(true, forKey: Self.bundledSoundFontOfferedKey)
+        }
 
         if defaults.object(forKey: Self.legacySoundFontKey) != nil {
             if let data = try? JSONEncoder().encode(source) { defaults.set(data, forKey: Self.sourceKey) }

@@ -75,7 +75,7 @@ struct TransportControlsView: View {
                     Image(systemName: "waveform")
                 }
                 .toggleStyle(.button)
-                .help("Drone — a continuous bagpipe drone underneath the melody (needs a soundfont with a drone sample, like the bundled PipeDrones.sf2)")
+                .help("Drone — a continuous bagpipe drone underneath the melody (needs a soundfont with a drone sample, like the bundled Highland Bagpipe one)")
 
                 // HIG: a slider shows its range with icons, like Music's.
                 Slider(value: $soundSettings.volume, in: 0...1) {

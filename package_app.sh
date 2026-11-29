@@ -49,11 +49,10 @@ if [ -f "Resources/AppIcon.icns" ]; then
     cp "Resources/AppIcon.icns" "${DIST_APP}/Contents/Resources/AppIcon.icns"
 fi
 
-# Bundled soundfonts (PipeDrones.sf2 from ePipesDrones.app, PipeEnsemble.sf2
-# from the ensemble_sounds set -- Practice Chanter/Real Pipes/Smallpipes).
-# These live only on disk, not in git (see .gitignore) -- copies every .sf2
-# found so adding another later doesn't require touching this script; a
-# fresh clone with none present still builds fine, just without bundled sound.
+# Bundled soundfonts. FreesoundGHB.sf2 (CC0, the default sound) is in git;
+# others (PipeDrones.sf2 etc. from non-redistributable samples) live only on
+# disk (see .gitignore). Copies every .sf2 found so adding another later
+# doesn't require touching this script.
 if [ -d "Resources/SoundFonts" ]; then
     shopt -s nullglob
     for sf2 in Resources/SoundFonts/*.sf2; do

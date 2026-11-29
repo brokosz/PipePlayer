@@ -12,11 +12,55 @@ struct SoundSettingsTests {
     }
 
     @Test func defaultsMatchTodaysSound() {
-        let s = SoundSettings(defaults: Self.scratch())
+        let s = SoundSettings(defaults: Self.scratch(), bundledSoundFont: { nil })
         #expect(s.source == .builtIn)
         #expect(s.droneLevel == 0.7)
         #expect(s.harmonyLevel == 0.7)
         #expect(s.volume == 0.8)
+    }
+
+    private static let bundled = URL(fileURLWithPath: "/App/Contents/Resources/FreesoundGHB.sf2")
+    private static let installed = "/Users/x/Library/SoundFonts/FreesoundGHB.sf2"
+
+    @Test func firstLaunchUsesTheBundledSoundFontFromTheLibrary() {
+        var installs: [URL] = []
+        let s = SoundSettings(defaults: Self.scratch(), fileExists: { _ in true },
+                              bundledSoundFont: { Self.bundled },
+                              installSoundFont: { installs.append($0); return URL(fileURLWithPath: Self.installed) })
+        #expect(installs == [Self.bundled])
+        #expect(s.source == .soundFont(path: Self.installed))
+        #expect(s.recentSoundFonts == [Self.installed])
+    }
+
+    @Test func bundledDefaultIsNotSavedAsAChoice() {
+        // Not choosing anything keeps following whatever the app bundles.
+        let d = Self.scratch()
+        _ = SoundSettings(defaults: d, fileExists: { _ in true }, bundledSoundFont: { Self.bundled },
+                          installSoundFont: { _ in URL(fileURLWithPath: Self.installed) })
+        #expect(d.data(forKey: SoundSettings.sourceKey) == nil)
+    }
+
+    @Test func failedInstallFallsBackToBuiltIn() {
+        struct Nope: Error {}
+        let s = SoundSettings(defaults: Self.scratch(), fileExists: { _ in true },
+                              bundledSoundFont: { Self.bundled }, installSoundFont: { _ in throw Nope() })
+        #expect(s.source == .builtIn)
+    }
+
+    @Test func savedChoiceWinsButBundledJoinsRecentsOnce() {
+        let d = Self.scratch()
+        let a = SoundSettings(defaults: d, fileExists: { _ in true }, bundledSoundFont: { nil })
+        a.source = .builtIn
+        let opts: (UserDefaults) -> SoundSettings = {
+            SoundSettings(defaults: $0, fileExists: { _ in true }, bundledSoundFont: { Self.bundled },
+                          installSoundFont: { _ in URL(fileURLWithPath: Self.installed) })
+        }
+        let b = opts(d)
+        #expect(b.source == .builtIn)
+        #expect(b.recentSoundFonts == [Self.installed])
+        b.clearRecentSoundFonts()
+        let c = opts(d)
+        #expect(c.recentSoundFonts.isEmpty)
     }
 
     @Test func settingsPersist() {

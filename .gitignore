@@ -6,8 +6,11 @@ DerivedData/
 dist/
 .vscode/
 
-# Bundled soundfont built from ePipesDrones.app samples -- kept local/out of
-# git (large binary, not something to publish to the repo). package_app.sh
-# and Package.swift's resources both expect it at this path when building.
-Resources/SoundFonts/
+# Soundfonts built from ePipesDrones.app and other non-redistributable samples
+# stay local/out of git; package_app.sh bundles whatever .sf2s are here.
+# FreesoundGHB.sf2 is CC0 (see README Credits), so it's committed and ships in
+# every build -- it's the default sound. Built by tools/build_freesound_ghb_sf2.py
+# in the PipePlayer-SoundFonts repo.
+Resources/SoundFonts/*
+!Resources/SoundFonts/FreesoundGHB.sf2
 .superpowers/

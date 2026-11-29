@@ -28,9 +28,10 @@ a transcription for mistakes, or send someone a recording.
 - MusicXML harmony arrangements play all parts together, with a mute
   checkbox per part
 - Exports to WAV, AAC, or MP4 using your current instrument and settings
-- Uses Apple's built-in instrument bank, a SoundFont you supply, or any
-  virtual instrument installed on your Mac, picked once in Settings (⌘,);
-  each tab can still use its own instrument
+- Comes with a Highland bagpipe SoundFont (chanter and drones) as its
+  default sound. Or use Apple's built-in instrument bank, a SoundFont you
+  supply, or any virtual instrument installed on your Mac, picked once in
+  Settings (⌘,); each tab can still use its own instrument
 - Can act as a MIDI source for a DAW, notation app, or hardware synth,
   in sync with playback
 
@@ -96,6 +97,15 @@ spot in your practice, you can [buy me a coffee on Ko-fi](https://ko-fi.com/brok
 Build instructions, internals, and file-format notes are in
 [DEVELOPMENT.md](DEVELOPMENT.md).
 
+## Credits
+
+The bundled Highland bagpipe sound is built from
+[Great Highland bagpipe samples](https://freesound.org/people/IowaSpaceWizard/packs/29644/)
+by [IowaSpaceWizard](https://freesound.org/people/IowaSpaceWizard/) on
+Freesound, released under
+[CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). CC0 doesn't
+require credit; it's given anyway. Thank you.
+
 ## License
 
-MIT. See [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE). The bundled samples are CC0 (see Credits).
