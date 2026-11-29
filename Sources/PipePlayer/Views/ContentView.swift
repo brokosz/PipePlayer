@@ -53,9 +53,10 @@ struct ContentView: View {
                     PartProgressView(
                         timeline: engine.partTimeline,
                         currentTime: engine.currentTime,
-                        loopedPartIndex: engine.loopedPartIndex,
+                        loopedParts: engine.loopedParts,
                         tuneTitles: appState.segmentTitles,
-                        onSeek: { engine.seek(to: $0) }
+                        onSeek: { engine.seek(to: $0) },
+                        onExtendLoop: { engine.extendPartLoop(to: $0) }
                     )
                     if engine.currentVoices.count > 1 {
                         voiceRow
@@ -66,8 +67,9 @@ struct ContentView: View {
                 PartProgressView(
                     timeline: engine.partTimeline,
                     currentTime: engine.currentTime,
-                    loopedPartIndex: engine.loopedPartIndex,
-                    onSeek: { engine.seek(to: $0) }
+                    loopedParts: engine.loopedParts,
+                    onSeek: { engine.seek(to: $0) },
+                    onExtendLoop: { engine.extendPartLoop(to: $0) }
                 )
                 if engine.currentVoices.count > 1 {
                     voiceRow

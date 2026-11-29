@@ -139,9 +139,14 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
     }
     var outputVolume: Float { engine.mainMixerNode.outputVolume }
     @Published private(set) var loopMode: LoopMode = .off
-    /// The part being looped in `.part` mode — follows the playhead when
-    /// you click or scrub into another part.
-    @Published private(set) var loopedPartIndex: Int?
+    /// The parts being looped in `.part` mode, as positions in
+    /// `partTimeline` — usually one; shift-clicking a part stretches it to
+    /// a run (`extendPartLoop`). Moves with the playhead when you click or
+    /// scrub outside it.
+    @Published private(set) var loopedParts: ClosedRange<Int>?
+    /// The end of `loopedParts` a shift-click stretches from: the part
+    /// looped before the first shift-click, like Finder's selection anchor.
+    private var loopAnchor: Int?
     /// MIDI Out sends the notes to another instrument instead of the
     /// built-in one. Switching mid-tune restarts from the playhead so
     /// nothing is left hanging on the side that just went quiet.
@@ -508,7 +513,7 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
         let ids = Set(newSegments.filter { $0.voices.count > 1 }.flatMap { $0.voices.map(\.id) })
         mutedVoiceIDs = keepingMutes ? previousMutes.intersection(ids) : []
         if loopMode == .tuneInSet && newSegments.count < 2 { loopMode = .tune }
-        loopedPartIndex = loopMode == .part ? 0 : nil
+        setLoopedPart(loopMode == .part ? 0 : nil)
         rebuildEvents(preservingPosition: false)
     }
 
@@ -638,8 +643,25 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
         case .tuneInSet: loopMode = .part
         case .part: loopMode = .off
         }
-        loopedPartIndex = loopMode == .part ? partIndex(at: currentTime) : nil
+        setLoopedPart(loopMode == .part ? partIndex(at: currentTime) : nil)
         restartSchedulerIfPlaying()
+    }
+
+    /// Shift-click on a part: loops every part from the anchor (the part
+    /// already looping, else the one at the playhead) to `position`, either
+    /// way round. Turns part looping on if it wasn't.
+    func extendPartLoop(to position: Int) {
+        guard partTimeline.indices.contains(position) else { return }
+        let anchor = loopMode == .part ? (loopAnchor ?? position) : (partIndex(at: currentTime) ?? position)
+        loopMode = .part
+        loopAnchor = anchor
+        loopedParts = min(anchor, position)...max(anchor, position)
+        restartSchedulerIfPlaying()
+    }
+
+    private func setLoopedPart(_ position: Int?) {
+        loopAnchor = position
+        loopedParts = position.map { $0...$0 }
     }
 
     /// The looped part's span at the current tempo — from the same play
@@ -652,15 +674,17 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
                   segmentEnds[index] > segmentStarts[index] else { return nil }
             return segmentStarts[index]..<segmentEnds[index]
         }
-        guard loopMode == .part, let index = loopedPartIndex,
-              partTimeline.indices.contains(index) else { return nil }
-        let part = partTimeline[index]
-        guard part.end > part.start else { return nil }
-        return part.start..<part.end
+        guard loopMode == .part, let parts = loopedParts,
+              partTimeline.indices.contains(parts.lowerBound),
+              partTimeline.indices.contains(parts.upperBound) else { return nil }
+        let start = partTimeline[parts.lowerBound].start
+        let end = partTimeline[parts.upperBound].end
+        guard end > start else { return nil }
+        return start..<end
     }
 
     /// Every part of everything loaded, in play order and timed as heard —
-    /// what the progress bar draws and part looping uses. `loopedPartIndex`
+    /// what the progress bar draws and part looping uses. `loopedParts`
     /// indexes into this.
     private(set) var partTimeline: [PlayOrder.PartTiming] = []
 
@@ -717,8 +741,10 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
         scheduler.stop()
         silenceAllNotes()
         currentTime = max(0, min(time, duration))
-        if loopMode == .part {
-            loopedPartIndex = partIndex(at: currentTime)
+        // Inside a run of looped parts, stay on it; outside, loop the part
+        // landed on instead.
+        if loopMode == .part, let part = partIndex(at: currentTime), loopedParts?.contains(part) != true {
+            setLoopedPart(part)
         }
         if wasPlaying {
             startScheduler(from: currentTime)

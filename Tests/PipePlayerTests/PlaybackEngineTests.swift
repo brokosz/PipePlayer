@@ -183,7 +183,7 @@ struct PlaybackEngineTests {
         #expect(engine.loopMode == .part)
         engine.cycleLoopMode()
         #expect(engine.loopMode == .off)
-        #expect(engine.loopedPartIndex == nil)
+        #expect(engine.loopedParts == nil)
     }
 
     @Test func partModeLoopsThePartAtThePlayhead() {
@@ -192,7 +192,7 @@ struct PlaybackEngineTests {
         engine.seek(to: 3)
         engine.cycleLoopMode()
         engine.cycleLoopMode()
-        #expect(engine.loopedPartIndex == 1)
+        #expect(engine.loopedParts == 1...1)
         #expect(engine.loopRange == 2..<4)
     }
 
@@ -201,9 +201,9 @@ struct PlaybackEngineTests {
         engine.load(voices: [twoPartVoice()])
         engine.cycleLoopMode()
         engine.cycleLoopMode()
-        #expect(engine.loopedPartIndex == 0)
+        #expect(engine.loopedParts == 0...0)
         engine.seek(to: 2.5)
-        #expect(engine.loopedPartIndex == 1)
+        #expect(engine.loopedParts == 1...1)
     }
 
     @Test func tempoChangeRescalesTheLoop() {
@@ -213,7 +213,7 @@ struct PlaybackEngineTests {
         engine.cycleLoopMode()
         engine.cycleLoopMode()
         engine.tempo = 120
-        #expect(engine.loopedPartIndex == 1)
+        #expect(engine.loopedParts == 1...1)
         #expect(engine.loopRange == 1..<2)
     }
 
@@ -223,7 +223,7 @@ struct PlaybackEngineTests {
         engine.cycleLoopMode()
         engine.cycleLoopMode()
         engine.load(voices: [twoPartVoice()])
-        #expect(engine.loopedPartIndex == 0)
+        #expect(engine.loopedParts == 0...0)
         #expect(engine.loopMode == .part)
     }
 

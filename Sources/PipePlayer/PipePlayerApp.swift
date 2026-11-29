@@ -35,12 +35,23 @@ struct PipePlayerApp: App {
                 Divider()
                 CloseTuneMenuCommand()
             }
+            // Replaces the stock "PipePlayer Help", which only says there's
+            // no help book.
+            CommandGroup(replacing: .help) {
+                Link("PipePlayer Website", destination: Links.website)
+            }
         }
 
         Settings {
             SettingsView(updater: updater)
         }
     }
+}
+
+/// Where the Help menu and Settings send people.
+enum Links {
+    static let website = URL(string: "https://brokosz.github.io/PipePlayer/")!
+    static let kofi = URL(string: "https://ko-fi.com/brokosz")!
 }
 
 /// Commands live at the `Scene` level, outside any single window's view

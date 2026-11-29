@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// A segmented playback-progress view: one segment per part as the file
@@ -13,13 +14,16 @@ struct PartProgressView: View {
     /// Every part in play order, timed as heard (`PlaybackEngine.partTimeline`).
     let timeline: [PlayOrder.PartTiming]
     let currentTime: TimeInterval
-    /// Position in `timeline` of the part being looped, in part loop mode.
-    var loopedPartIndex: Int? = nil
+    /// Positions in `timeline` of the parts being looped, in part loop mode.
+    var loopedParts: ClosedRange<Int>? = nil
     /// A set's tune titles, in order; empty for a single tune.
     var tuneTitles: [String] = []
     /// Called with a part's start time when the user clicks its segment —
     /// lets the transport seek straight to the beginning of that part.
     var onSeek: (TimeInterval) -> Void = { _ in }
+    /// Called with a part's position when the user shift-clicks it — loops
+    /// every part from the looping one to that one.
+    var onExtendLoop: (Int) -> Void = { _ in }
 
     var body: some View {
         let totalBeats = timeline.reduce(0) { $0 + $1.writtenBeats }
@@ -46,10 +50,13 @@ struct PartProgressView: View {
             .frame(minHeight: tuneTitles.isEmpty ? 32 : 52, maxHeight: tuneTitles.isEmpty ? 72 : 92)
 
             HStack(spacing: 4) {
-                if let active = activePosition, active == loopedPartIndex {
+                if let active = activePosition, loopedParts?.contains(active) == true {
                     Image(systemName: "repeat")
                 }
                 Text(currentPartDescription)
+                if let loopDescription {
+                    Text("· " + loopDescription)
+                }
             }
             .font(.caption)
             .foregroundStyle(.secondary)
@@ -94,7 +101,9 @@ struct PartProgressView: View {
         // each pass measured against its own length, since a first and
         // second ending needn't be the same length.
         let progress = part.passProgress(at: currentTime).fraction
-        let isLooped = position == loopedPartIndex
+        let isLooped = loopedParts?.contains(position) == true
+        // One repeat sign for the run, on its first part.
+        let showsLoopIcon = isLooped && position == loopedParts?.lowerBound
 
         return ZStack(alignment: .leading) {
             RoundedRectangle(cornerRadius: 5)
@@ -108,12 +117,12 @@ struct PartProgressView: View {
             // it sits on the empty track, where white all but disappears.
             HStack(spacing: 3) {
                 Text("\(part.partIndex + 1)")
-                if isLooped {
+                if showsLoopIcon {
                     Image(systemName: "repeat")
                 }
             }
             .font(.caption2.bold())
-            .foregroundStyle(isActive && progress * width > (isLooped ? 36 : 24) ? Color.white : isActive ? Color.accentColor : Color.secondary)
+            .foregroundStyle(isActive && progress * width > (showsLoopIcon ? 36 : 24) ? Color.white : isActive ? Color.accentColor : Color.secondary)
             .padding(.leading, 6)
             if isLooped {
                 RoundedRectangle(cornerRadius: 5)
@@ -122,8 +131,27 @@ struct PartProgressView: View {
         }
         .frame(width: max(0, width))
         .contentShape(Rectangle())
-        .onTapGesture { onSeek(part.start) }
-        .help(isLooped ? "Part \(part.partIndex + 1) is looping" : "Jump to Part \(part.partIndex + 1)")
+        .onTapGesture {
+            if NSEvent.modifierFlags.contains(.shift) {
+                onExtendLoop(position)
+            } else {
+                onSeek(part.start)
+            }
+        }
+        .help(isLooped
+              ? "Part \(part.partIndex + 1) is looping — shift-click another part to loop up to it"
+              : "Jump to Part \(part.partIndex + 1) — shift-click to loop up to here")
+    }
+
+    /// "Looping Parts 2–4" for a run of parts; nil for one part or none.
+    private var loopDescription: String? {
+        guard let parts = loopedParts, parts.count > 1,
+              timeline.indices.contains(parts.lowerBound), timeline.indices.contains(parts.upperBound) else { return nil }
+        let first = timeline[parts.lowerBound], last = timeline[parts.upperBound]
+        if first.tuneIndex == last.tuneIndex {
+            return "Looping Parts \(first.partIndex + 1)–\(last.partIndex + 1)"
+        }
+        return "Looping Tune \(first.tuneIndex + 1) Part \(first.partIndex + 1) – Tune \(last.tuneIndex + 1) Part \(last.partIndex + 1)"
     }
 
     private var currentPartDescription: String {
