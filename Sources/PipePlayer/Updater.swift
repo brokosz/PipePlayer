@@ -19,6 +19,21 @@ final class Updater: ObservableObject {
         observation = controller.updater.publisher(for: \.canCheckForUpdates)
             .receive(on: DispatchQueue.main)
             .sink { [weak self] in self?.canCheckForUpdates = $0 }
+        checkAtLaunch()
+    }
+
+    /// A quiet check every launch, on top of Sparkle's daily one, so a tune
+    /// opened for a few minutes before practice still hears about an update.
+    /// Only when automatic checks are on: Sparkle asks permission for those
+    /// on the second launch, and this respects the answer. Finds nothing →
+    /// shows nothing; finds an update → Sparkle's usual prompt.
+    private func checkAtLaunch() {
+        guard controller.updater.automaticallyChecksForUpdates else { return }
+        // A beat after launch, once the first window is up.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+            guard let self, self.controller.updater.automaticallyChecksForUpdates else { return }
+            self.controller.updater.checkForUpdatesInBackground()
+        }
     }
 
     nonisolated static func shouldStart(info: [String: Any]?) -> Bool {
