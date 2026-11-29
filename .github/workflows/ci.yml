@@ -8,47 +8,17 @@ on:
 
 jobs:
   build-and-test:
-    runs-on: macos-26
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
 
-      # macos-26: its default Xcode (26.x) builds against the macOS 26 SDK,
-      # which is what gives the app Liquid Glass on macOS 26+ (with the SDK
-      # stamp in package_app.sh). The app still runs on macOS 13+.
-      - name: Toolchain
-        run: |
-          xcodebuild -version
-          swift --version
-          xcrun --sdk macosx --show-sdk-version
+      # macos-15 (Xcode 16, macOS 15 SDK): no Liquid Glass. Moving to
+      # macos-26 turns it on (see Views/Glass.swift and the SDK stamp in
+      # package_app.sh) but parallel tests crashed intermittently there
+      # (signal 5, Swift 6.3); parked until that's understood.
 
       - name: Build
         run: swift build
 
       - name: Test
         run: swift test
-
-      # A crashing test process leaves only "unexpected signal" in the log
-      # and the runner writes no crash reports. Re-run the tests one at a
-      # time to name the test, then run the test bundle under lldb for the
-      # stack.
-      - name: Diagnose a test crash
-        if: failure()
-        run: |
-          swift test --no-parallel 2>&1 | tail -60 || true
-          HELPER="$(xcrun --find swift | sed 's#/bin/swift$#/libexec/swift/pm/swiftpm-testing-helper#')"
-          BUNDLE="$PWD/$(find .build -name 'PipePlayerPackageTests.xctest' -type d | head -1)/Contents/MacOS/PipePlayerPackageTests"
-          for i in 1 2 3; do
-            echo "=== lldb attempt $i"
-            lldb --batch -o run -k "thread backtrace all" -k "quit 1" -- \
-              "$HELPER" --test-bundle-path "$BUNDLE" "$BUNDLE" --testing-library swift-testing 2>&1 \
-              | grep -v -E '(Test|Suite) .*(started|passed)' | tail -200 || true
-          done
-
-      # The packaged app must be stamped with a macOS 26+ SDK, or macOS
-      # shows it with the old look whatever it was built with.
-      - name: Package and check the SDK stamp
-        run: |
-          ./package_app.sh
-          SDK="$(vtool -show-build dist/PipePlayer.app/Contents/MacOS/PipePlayer | awk '/sdk/ {print $2}')"
-          echo "SDK stamp: $SDK"
-          [ "${SDK%%.*}" -ge 26 ] || { echo "::error::app stamped with SDK $SDK; needs 26+ for Liquid Glass"; exit 1; }

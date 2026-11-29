@@ -8,7 +8,7 @@ on:
 
 jobs:
   build-and-release:
-    runs-on: macos-26
+    runs-on: macos-15
     # softprops/action-gh-release needs contents:write to create the release
     # and upload assets. Newer repos default GITHUB_TOKEN to read-only, which
     # would silently 403 here without this — the repo's own "Workflow
@@ -37,14 +37,10 @@ jobs:
           git fetch --force origin "refs/tags/${GITHUB_REF_NAME}:refs/tags/${GITHUB_REF_NAME}"
           scripts/release_notes.sh "$GITHUB_REF_NAME" > "$RUNNER_TEMP/notes.md"
 
-      # macos-26: its default Xcode (26.x) builds against the macOS 26 SDK,
-      # which is what gives the app Liquid Glass on macOS 26+ (with the SDK
-      # stamp in package_app.sh). The app still runs on macOS 13+.
-      - name: Toolchain
-        run: |
-          xcodebuild -version
-          swift --version
-          xcrun --sdk macosx --show-sdk-version
+      # macos-15 (Xcode 16, macOS 15 SDK): no Liquid Glass. Moving to
+      # macos-26 turns it on (see Views/Glass.swift and the SDK stamp in
+      # package_app.sh) but parallel tests crashed intermittently there
+      # (signal 5, Swift 6.3); parked until that's understood.
 
       - name: Run tests
         run: |
