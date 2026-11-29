@@ -15,10 +15,13 @@ jobs:
       # macos-15 (Xcode 16, macOS 15 SDK): no Liquid Glass. Moving to
       # macos-26 turns it on (see Views/Glass.swift and the SDK stamp in
       # package_app.sh) but parallel tests crashed intermittently there
-      # (signal 5, Swift 6.3); parked until that's understood.
+      # (see the Test step); parked until that's understood.
 
       - name: Build
         run: swift build
 
+      # --no-parallel: since 2026-11-29 the parallel test process crashes
+      # intermittently (signal 5, no message; macos-15 and macos-26 alike,
+      # never locally). Serial runs pass. Remove once the cause is found.
       - name: Test
-        run: swift test
+        run: swift test --no-parallel
