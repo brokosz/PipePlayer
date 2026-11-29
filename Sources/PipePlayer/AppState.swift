@@ -27,17 +27,12 @@ final class AppState: ObservableObject {
 
 
     let engine = PlaybackEngine()
-    // Retained here so its Combine subscriptions (which keep the media-key
-    // now-playing info in sync with playback) stay alive for the app's
-    // lifetime — see NowPlayingController.
-    private var nowPlayingController: NowPlayingController?
-
     let recents: RecentTunes
 
     init(recents: RecentTunes = .shared) {
         self.recents = recents
         OpenTabs.shared.register(self)
-        nowPlayingController = NowPlayingController(engine: engine)
+        NowPlayingController.shared.register(engine) { [weak self] in self?.window }
         engine.onSegmentTempoChange = { [weak self] index, tempo in
             MainActor.assumeIsolated { self?.segmentTempoChanged(index, tempo) }
         }

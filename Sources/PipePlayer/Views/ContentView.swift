@@ -102,6 +102,7 @@ struct ContentView: View {
             // with it rather than keep running with no window to control it.
             engine.stop()
             OpenTabs.shared.unregister(appState)
+            NowPlayingController.shared.unregister(engine)
         }
         .onAppear {
             // A window opened from File → Open with nothing else open is
