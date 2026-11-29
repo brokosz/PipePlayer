@@ -3,7 +3,7 @@
 A free Mac app that plays bagpipe tune files out loud. No pipes or practice
 chanter needed.
 
-**[brokosz.github.io/PipePlayer](https://brokosz.github.io/PipePlayer/)** — hear it before you download.
+**[pipeplayer.app](https://pipeplayer.app)** — hear it before you download.
 
 It opens tunes from **Bagpipe Music Writer**, **Bagpipe Musicworks Gold**,
 **Bagpipe Reader**, **Ensemble**, or anything that exports **MusicXML**, and
