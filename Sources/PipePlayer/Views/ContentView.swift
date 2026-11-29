@@ -93,8 +93,9 @@ struct ContentView: View {
         .onDrop(of: [.fileURL], delegate: TuneDropDelegate(
             isTargeted: $isTargetedForDrop,
             zone: $dropZone,
-            hasZones: canAddHarmony,
-            isSet: appState.isSet,
+            // A locked set takes nothing in: a drop just opens the file.
+            hasZones: canAddHarmony && !appState.isSetLocked,
+            isSet: appState.isSet && !appState.isSetLocked,
             size: windowSize,
             perform: handleDrop
         ))
@@ -192,7 +193,20 @@ struct ContentView: View {
         HStack {
             VStack(alignment: .leading) {
                 if appState.isSet {
-                    SetNameField(appState: appState)
+                    HStack(spacing: 6) {
+                        SetNameField(appState: appState)
+                        Button {
+                            appState.setSetLocked(!appState.isSetLocked)
+                        } label: {
+                            Image(systemName: appState.isSetLocked ? "lock.fill" : "lock.open")
+                                .foregroundStyle(appState.isSetLocked ? Color.primary : Color.secondary)
+                        }
+                        .buttonStyle(.borderless)
+                        .help(appState.isSetLocked
+                              ? "Locked: tunes, order, harmonies and name can't change, and tempo changes aren't saved. Click to unlock."
+                              : "Lock the set against changes")
+                        .accessibilityLabel(appState.isSetLocked ? "Unlock Set" : "Lock Set")
+                    }
                 } else {
                     Text(displayTitle)
                         .font(.title2).bold()
@@ -224,7 +238,8 @@ struct ContentView: View {
     private var voiceRow: some View {
         VoiceMuteControlsView(
             engine: engine,
-            isHarmony: { appState.isHarmony($0) },
+            // A locked set's harmonies can't be removed.
+            isHarmony: { !appState.isSetLocked && appState.isHarmony($0) },
             onRemoveHarmony: { appState.removeHarmony(voiceID: $0) }
         )
         .natural()
@@ -238,7 +253,7 @@ struct ContentView: View {
     @ViewBuilder
     private var dropHighlightOverlay: some View {
         if isTargetedForDrop {
-            if !canAddHarmony {
+            if !canAddHarmony || appState.isSetLocked {
                 RoundedRectangle(cornerRadius: 12)
                     .stroke(Color.accentColor, lineWidth: 3)
             } else if appState.isSet {
@@ -482,6 +497,9 @@ private struct SetNameField: View {
                     if !focused && isEditing { commit() }
                 }
                 .onAppear { isFocused = true }
+        } else if appState.isSetLocked {
+            Text(name)
+                .font(.title2).bold()
         } else {
             Text(name)
                 .font(.title2).bold()

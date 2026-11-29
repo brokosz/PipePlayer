@@ -10,6 +10,10 @@ import Foundation
 struct SetList: Codable, Equatable {
     var name: String
     var entries: [Entry]
+    /// Locked against edits: tunes, order, harmonies and name stay put, and
+    /// tempo changes play but aren't saved. Travels with the file, so a set
+    /// sent locked opens locked. A guard against slips, not protection.
+    var isLocked: Bool = false
 
     struct Entry: Codable, Equatable, Identifiable {
         var id: UUID = UUID()
@@ -69,6 +73,30 @@ struct SetList: Codable, Equatable {
     }
 
     static let fileExtension = "pipeset"
+
+    private enum CodingKeys: String, CodingKey { case name, entries, isLocked }
+
+    init(name: String, entries: [Entry], isLocked: Bool = false) {
+        self.name = name
+        self.entries = entries
+        self.isLocked = isLocked
+    }
+
+    // Sets saved before locking existed have no `isLocked` key.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        name = try c.decode(String.self, forKey: .name)
+        entries = try c.decode([Entry].self, forKey: .entries)
+        isLocked = try c.decodeIfPresent(Bool.self, forKey: .isLocked) ?? false
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(name, forKey: .name)
+        try c.encode(entries, forKey: .entries)
+        // Left out when unlocked, so unlocked sets' files don't change.
+        if isLocked { try c.encode(true, forKey: .isLocked) }
+    }
 
     mutating func append(_ url: URL, relativeTo setURL: URL?) {
         let ref = FileRef(url, relativeTo: setURL)

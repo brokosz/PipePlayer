@@ -94,7 +94,7 @@ private struct AppMenuCommands: View {
             appState.addHarmony(urls: AppState.chooseTuneFiles())
         }
         .keyboardShortcut("o", modifiers: [.command, .option])
-        .disabled(appState.map { $0.tune == nil && !($0.isSet && !$0.engine.segments.isEmpty) } ?? true)
+        .disabled(appState.map { ($0.tune == nil && !($0.isSet && !$0.engine.segments.isEmpty)) || $0.isSetLocked } ?? true)
 
         Button("Save Set…") {
             appState?.chooseLocationAndSaveSet()

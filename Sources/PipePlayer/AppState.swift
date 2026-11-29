@@ -175,6 +175,7 @@ final class AppState: ObservableObject {
     /// Removes the harmony file `voiceID` came from — all of its voices.
     func removeHarmony(voiceID: String) {
         if let owner = setHarmonyOwners[voiceID] {
+            guard unlocked() else { return }
             setList?.removeHarmony(at: owner.index, fromEntry: owner.entry)
             setChanged()
             return
@@ -211,6 +212,24 @@ final class AppState: ObservableObject {
     /// The set this tab holds, if it holds one rather than a single tune.
     @Published private(set) var setList: SetList?
     var isSet: Bool { setList != nil }
+    /// The set is locked against edits (`SetList.isLocked`).
+    var isSetLocked: Bool { setList?.isLocked == true }
+
+    /// Locks or unlocks the set and saves that. Tempo changes made while
+    /// locked weren't saved and still aren't: unlocking doesn't keep them.
+    func setSetLocked(_ locked: Bool) {
+        guard setList != nil, setList?.isLocked != locked else { return }
+        setList?.isLocked = locked
+        writeSet()
+    }
+
+    /// False, with a message, when the set is locked. Backs up the
+    /// disabled controls for routes that aren't (drops, the menu bar).
+    private func unlocked() -> Bool {
+        guard isSetLocked else { return true }
+        errorMessage = "The set is locked. Click the padlock to unlock it."
+        return false
+    }
     /// What an export is called: the set (it holds every tune), or the tune.
     var exportName: String { setList?.name ?? engine.currentTitle ?? "Export" }
     /// Why an entry isn't playing (file missing, won't parse), by entry id.
@@ -227,6 +246,7 @@ final class AppState: ObservableObject {
     /// Removes one of a tune's harmonies by position — also how a harmony
     /// whose file has gone missing (and so has no voice) gets cleared.
     func removeHarmony(at index: Int, fromEntry id: UUID) {
+        guard unlocked() else { return }
         setList?.removeHarmony(at: index, fromEntry: id)
         setChanged()
     }
@@ -238,7 +258,7 @@ final class AppState: ObservableObject {
     /// Adds harmony files to one tune of the set and saves. A file that
     /// won't load is reported and not added.
     func addHarmony(urls: [URL], toEntry id: UUID) {
-        guard isSet else { return }
+        guard isSet, unlocked() else { return }
         var added = false
         for url in urls {
             do {
@@ -338,17 +358,19 @@ final class AppState: ObservableObject {
     }
 
     func addToSet(urls: [URL]) {
-        guard setList != nil else { return }
+        guard setList != nil, unlocked() else { return }
         for url in urls { setList?.append(url, relativeTo: setBaseURL) }
         setChanged()
     }
 
     func removeFromSet(id: UUID) {
+        guard unlocked() else { return }
         setList?.entries.removeAll { $0.id == id }
         setChanged()
     }
 
     func moveSetEntries(from source: IndexSet, to destination: Int) {
+        guard unlocked() else { return }
         setList?.entries.move(fromOffsets: source, toOffset: destination)
         setChanged()
     }
@@ -389,6 +411,7 @@ final class AppState: ObservableObject {
         guard !name.isEmpty else { throw RenameError.emptyName }
         guard !name.contains("/"), !name.contains(":") else { throw RenameError.badCharacters }
         guard name != set.name else { return }
+        guard unlocked() else { return }
 
         if let oldURL = currentURL {
             let newURL = oldURL.deletingLastPathComponent().appendingPathComponent("\(name).\(oldURL.pathExtension)")
@@ -564,6 +587,8 @@ final class AppState: ObservableObject {
     private func segmentTempoChanged(_ index: Int, _ tempo: Double) {
         guard segmentEntryIDs.indices.contains(index),
               let entryIndex = setList?.entries.firstIndex(where: { $0.id == segmentEntryIDs[index] }) else { return }
+        // Locked: the tune plays at the new tempo, but the set keeps its own.
+        guard !isSetLocked else { return }
         setList?.entries[entryIndex].tempo = tempo
         if isPack {
             // Saving a pack re-zips it: wait for the slider to settle.

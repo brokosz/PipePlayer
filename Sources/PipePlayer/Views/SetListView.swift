@@ -10,29 +10,33 @@ struct SetListView: View {
 
     var body: some View {
         let entries = appState.setList?.entries ?? []
+        let locked = appState.isSetLocked
         VStack(alignment: .leading, spacing: 0) {
             List(selection: $selection) {
                 ForEach(Array(entries.enumerated()), id: \.element.id) { number, entry in
                     row(number: number + 1, entry: entry)
                         .tag(entry.id)
                         .contextMenu {
-                            Button("Remove from Set") { remove(entry.id) }
-                            Divider()
-                            Button("Add Harmony…") {
-                                appState.addHarmony(urls: AppState.chooseSetTuneFiles(), toEntry: entry.id)
-                            }
-                            let names = appState.harmonyNames(ofEntry: entry.id)
-                            if !names.isEmpty {
+                            if !locked {
+                                Button("Remove from Set") { remove(entry.id) }
                                 Divider()
-                                ForEach(Array(names.enumerated()), id: \.offset) { index, name in
-                                    Button("Remove \(name)") {
-                                        appState.removeHarmony(at: index, fromEntry: entry.id)
+                                Button("Add Harmony…") {
+                                    appState.addHarmony(urls: AppState.chooseSetTuneFiles(), toEntry: entry.id)
+                                }
+                                let names = appState.harmonyNames(ofEntry: entry.id)
+                                if !names.isEmpty {
+                                    Divider()
+                                    ForEach(Array(names.enumerated()), id: \.offset) { index, name in
+                                        Button("Remove \(name)") {
+                                            appState.removeHarmony(at: index, fromEntry: entry.id)
+                                        }
                                     }
                                 }
                             }
                         }
                 }
-                .onMove { appState.moveSetEntries(from: $0, to: $1) }
+                // nil turns dragging off while locked.
+                .onMove(perform: locked ? nil : { appState.moveSetEntries(from: $0, to: $1) })
             }
             .listStyle(.bordered(alternatesRowBackgrounds: true))
             // Selecting a row jumps to that tune. No tap gesture on the rows:
@@ -41,12 +45,12 @@ struct SetListView: View {
             .onChange(of: selection) { id in
                 if let id { jump(to: id) }
             }
-            .onDeleteCommand { if let selection { remove(selection) } }
+            .onDeleteCommand { if let selection, !locked { remove(selection) } }
             // At least a few rows; grows with the window.
             .frame(minHeight: min(max(CGFloat(entries.count), 2) * 24 + 8, 128), maxHeight: .infinity)
             .overlay {
                 if entries.isEmpty {
-                    Text("Add tunes with + or drop them here")
+                    Text(locked ? "The set is locked" : "Add tunes with + or drop them here")
                         .foregroundStyle(.secondary)
                 }
             }
@@ -57,6 +61,7 @@ struct SetListView: View {
                 } label: {
                     Image(systemName: "plus").frame(width: 24, height: 20)
                 }
+                .disabled(locked)
                 .help("Add tunes to the set")
                 Divider().frame(height: 16)
                 Button {
@@ -64,7 +69,7 @@ struct SetListView: View {
                 } label: {
                     Image(systemName: "minus").frame(width: 24, height: 20)
                 }
-                .disabled(selection == nil)
+                .disabled(selection == nil || locked)
                 .help("Remove the selected tune")
                 Spacer()
             }
