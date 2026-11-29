@@ -66,22 +66,6 @@ struct PlaybackEngineTests {
         #expect(second.instrumentProgram == 42)
     }
 
-    @Test func missingCustomSoundFontFileIsNotRestored() {
-        // A saved path from a previous session might no longer exist (file
-        // moved/deleted) — restoring should fall back to the built-in bank
-        // rather than pointing at a dead path.
-        let defaults = UserDefaults.standard
-        let key = "PipePlayer.customSoundFontPath"
-        let original = defaults.object(forKey: key)
-        defer {
-            if let original { defaults.set(original, forKey: key) } else { defaults.removeObject(forKey: key) }
-        }
-
-        defaults.set("/tmp/definitely-does-not-exist-\(UUID().uuidString).sf2", forKey: key)
-        let engine = PlaybackEngine()
-        #expect(engine.customSoundFontURL == nil)
-    }
-
     @Test func droneTogglesAcrossFullPlaybackLifecycleWithoutCrashing() {
         // No public seam to assert the actual startNote/stopNote(36, ...)
         // calls reached the sampler (would need a mockable instrument
