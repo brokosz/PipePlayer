@@ -27,6 +27,16 @@ jobs:
       - name: Test
         run: swift test
 
+      # A test process that crashes leaves only "unexpected signal" in the
+      # log; the crash report has the stack.
+      - name: Crash reports
+        if: failure()
+        run: |
+          for f in ~/Library/Logs/DiagnosticReports/*.ips /Library/Logs/DiagnosticReports/*.ips; do
+            [ -f "$f" ] || continue
+            echo "=== $f"; head -c 60000 "$f"; echo
+          done
+
       # The packaged app must be stamped with a macOS 26+ SDK, or macOS
       # shows it with the old look whatever it was built with.
       - name: Package and check the SDK stamp
