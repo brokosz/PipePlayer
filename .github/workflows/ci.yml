@@ -27,14 +27,21 @@ jobs:
       - name: Test
         run: swift test
 
-      # A test process that crashes leaves only "unexpected signal" in the
-      # log; the crash report has the stack.
-      - name: Crash reports
+      # A crashing test process leaves only "unexpected signal" in the log
+      # and the runner writes no crash reports. Re-run the tests one at a
+      # time to name the test, then run the test bundle under lldb for the
+      # stack.
+      - name: Diagnose a test crash
         if: failure()
         run: |
-          for f in ~/Library/Logs/DiagnosticReports/*.ips /Library/Logs/DiagnosticReports/*.ips; do
-            [ -f "$f" ] || continue
-            echo "=== $f"; head -c 60000 "$f"; echo
+          swift test --no-parallel 2>&1 | tail -60 || true
+          HELPER="$(xcrun --find swift | sed 's#/bin/swift$#/libexec/swift/pm/swiftpm-testing-helper#')"
+          BUNDLE="$(find .build -name 'PipePlayerPackageTests.xctest' -type d | head -1)/Contents/MacOS/PipePlayerPackageTests"
+          for i in 1 2 3; do
+            echo "=== lldb attempt $i"
+            lldb --batch -o "process handle SIGTRAP -s true" -o run -k "thread backtrace all" -k "quit 1" -- \
+              "$HELPER" --test-bundle-path "$BUNDLE" "$BUNDLE" --testing-library swift-testing 2>&1 \
+              | grep -v -E '^.(Test|Suite) .*(started|passed)' | tail -150 || true
           done
 
       # The packaged app must be stamped with a macOS 26+ SDK, or macOS
