@@ -78,7 +78,8 @@ struct TransportControlsView: View {
                 .help("Drone — a continuous bagpipe drone underneath the melody (needs a soundfont with a drone sample, like the bundled Highland Bagpipe one)")
 
                 // HIG: a slider shows its range with icons, like Music's.
-                Slider(value: $soundSettings.volume, in: 0...1) {
+                // Snaps to 10% marks.
+                Slider(value: $soundSettings.volume, in: 0...1, step: 0.1) {
                     Text("Volume")
                 } minimumValueLabel: {
                     Image(systemName: "speaker.fill").foregroundStyle(.secondary)
