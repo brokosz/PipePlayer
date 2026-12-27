@@ -139,7 +139,7 @@ Added after the first approval, at Brad's request.
 
 **Header:** `March · Composer · 2/4`, read-only. In a set, it's beside the current tune's title. It follows the playhead, including mid-tune changes, whether or not the click is on.
 
-**Transport row:** a `metronome` toggle after the lead-in button, with a small chevron that opens the popover.
+**Transport row:** a `metronome` toggle after the lead-in button, with a small chevron that opens the popover. When a count-in is set, the toggle has a small 1 or 2 beside its icon, on or off, and its tooltip says so. (Added after Brad tried it: a count-in with the metronome off came from a button that looked off.)
 
 ```
 Subdivision  [Beat | Halves | Triplets | Quarters]

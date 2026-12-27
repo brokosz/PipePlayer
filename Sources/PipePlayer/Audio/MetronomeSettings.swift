@@ -38,6 +38,18 @@ enum ClickVoice: String, CaseIterable, Sendable {
 /// Bars of clicks before the tune.
 enum CountIn: Int, CaseIterable, Codable, Sendable {
     case off = 0, oneBar = 1, twoBars = 2
+
+    /// Shown on the metronome button: a count-in plays with the metronome
+    /// off, so a button that only looked off would be misleading.
+    var badge: String? { self == .off ? nil : "\(rawValue)" }
+
+    /// The metronome button's tooltip.
+    func help(isMetronomeOn: Bool) -> String {
+        guard self != .off else {
+            return "Metronome — clicks along on the tune's beat. Not included in exports or MIDI Out."
+        }
+        return "Metronome \(isMetronomeOn ? "on" : "off"), with a \(rawValue)-bar count-in before the tune or set starts"
+    }
 }
 
 /// Which of the grid's clicks sound, and how.

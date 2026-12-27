@@ -102,4 +102,26 @@ struct LeadInTests {
         // Two quarters at 240 = 0.5s longer.
         #expect(abs((withLeadIn - plain) - 0.5) < 0.02)
     }
+
+    /// Finished means the file is closed: it was sometimes still being
+    /// written, and read as cut short.
+    @Test func anExportIsWholeWhenItSaysItIsDone() async throws {
+        let engine = PlaybackEngine(settings: SoundSettings(defaults: SoundSettingsTests.scratch()))
+        engine.load(voices: [Voice(id: "m", name: "M", tune: tune("2/4", firstBar: [1, 1], tempo: 240))])
+        for _ in 0..<12 {
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".wav")
+            defer { try? FileManager.default.removeItem(at: url) }
+            let length: Double = try await withCheckedThrowingContinuation { (c: CheckedContinuation<Double, Error>) in
+                engine.exportAudio(to: url, format: .wav) { result in
+                    c.resume(with: result.flatMap { _ in
+                        Result {
+                            let file = try AVAudioFile(forReading: url)
+                            return Double(file.length) / file.fileFormat.sampleRate
+                        }
+                    })
+                }
+            }
+            #expect(abs(length - engine.duration) < 0.02)
+        }
+    }
 }

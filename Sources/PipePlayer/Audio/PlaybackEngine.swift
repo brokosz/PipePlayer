@@ -1137,7 +1137,7 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
 
         let timeline = exportTimeline()
 
-        let fileSettings: [String: Any]
+        let fileSettings: [String: any Sendable]
         switch format {
         case .wav:
             fileSettings = [
@@ -1155,14 +1155,6 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
                 AVNumberOfChannelsKey: renderFormat.channelCount,
                 AVEncoderBitRateKey: 192_000
             ]
-        }
-
-        let outputFile: AVAudioFile
-        do {
-            outputFile = try AVAudioFile(forWriting: url, settings: fileSettings, commonFormat: .pcmFormatFloat32, interleaved: false)
-        } catch {
-            completion(.failure(AudioExportError.couldNotCreateFile(error)))
-            return
         }
 
         exportCancelRequested = false
@@ -1188,14 +1180,24 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
         // `@unchecked Sendable` note).
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             guard let self else { return }
-            let result = self.renderOffline(
-                timeline: finalTimeline,
-                totalFrames: totalFrames,
-                renderFormat: renderFormat,
-                instrument: instrument,
-                outputFile: outputFile,
-                wasEngineRunning: wasEngineRunning
-            )
+            // An `AVAudioFile` finishes writing when it's freed, so it's made
+            // and let go in here: "done" has to mean the file is whole.
+            let result = autoreleasepool { () -> Result<Void, Error> in
+                let outputFile: AVAudioFile
+                do {
+                    outputFile = try AVAudioFile(forWriting: url, settings: fileSettings, commonFormat: .pcmFormatFloat32, interleaved: false)
+                } catch {
+                    return .failure(AudioExportError.couldNotCreateFile(error))
+                }
+                return self.renderOffline(
+                    timeline: finalTimeline,
+                    totalFrames: totalFrames,
+                    renderFormat: renderFormat,
+                    instrument: instrument,
+                    outputFile: outputFile,
+                    wasEngineRunning: wasEngineRunning
+                )
+            }
             DispatchQueue.main.async {
                 self.isExporting = false
                 self.exportProgress = 0

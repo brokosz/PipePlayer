@@ -123,6 +123,16 @@ struct MetronomeSettingsTests {
         #expect(equal.sound(for: click(1, .third, in: twoFour, countIn: true)) == .weak)
     }
 
+    /// The badge on the metronome button, and what the button's tooltip says.
+    @Test func theButtonShowsTheCountIn() {
+        #expect(CountIn.off.badge == nil)
+        #expect(CountIn.oneBar.badge == "1")
+        #expect(CountIn.twoBars.badge == "2")
+        #expect(CountIn.oneBar.help(isMetronomeOn: false) == "Metronome off, with a 1-bar count-in before the tune or set starts")
+        #expect(CountIn.twoBars.help(isMetronomeOn: true) == "Metronome on, with a 2-bar count-in before the tune or set starts")
+        #expect(CountIn.off.help(isMetronomeOn: false) == CountIn.off.help(isMetronomeOn: true))
+    }
+
     // MARK: - Remembered
 
     @Test func defaults() {

@@ -12,6 +12,7 @@ struct TransportControlsView: View {
     var exportName: String
     @ObservedObject var engine: PlaybackEngine
     @ObservedObject private var soundSettings = SoundSettings.shared
+    @ObservedObject private var metronome = MetronomeSettings.shared
     @State private var isMetronomePopoverShown = false
     @State private var pluginWindowController: PluginWindowController?
     @State private var isScrubbing = false
@@ -85,12 +86,19 @@ struct TransportControlsView: View {
 
             HStack(spacing: 4) {
                 Toggle(isOn: $engine.isMetronomeOn) {
-                    Image(systemName: "metronome")
+                    // The bars counted in, whether or not the metronome is
+                    // on. In the label, since glass covers an overlay.
+                    HStack(spacing: 2) {
+                        Image(systemName: "metronome")
+                        if let badge = metronome.countIn.badge {
+                            Text(badge).font(.caption.weight(.bold))
+                        }
+                    }
                 }
                 .toggleStyle(.button)
                 .glassToggle(isOn: engine.isMetronomeOn)
                 .accessibilityLabel("Metronome")
-                .help("Metronome — clicks along on the tune's beat. Not included in exports or MIDI Out.")
+                .help(metronome.countIn.help(isMetronomeOn: engine.isMetronomeOn))
 
                 Button { isMetronomePopoverShown.toggle() } label: {
                     Image(systemName: "chevron.down")
@@ -103,7 +111,7 @@ struct TransportControlsView: View {
                 .accessibilityLabel("Metronome Options")
                 .help("Metronome options: subdivision, accents, count-in and click volume")
                 .popover(isPresented: $isMetronomePopoverShown, arrowEdge: .bottom) {
-                    MetronomePopover(settings: .shared, meter: engine.currentMeter ?? .assumed)
+                    MetronomePopover(settings: metronome, meter: engine.currentMeter ?? .assumed)
                 }
             }
 
