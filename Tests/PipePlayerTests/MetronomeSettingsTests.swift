@@ -36,6 +36,15 @@ struct MetronomeSettingsTests {
         #expect(pattern.beatSounds(for: Meter("12/8")!) == [.strong, .weak, .weak, .weak])
     }
 
+    /// One dot in the popover for each beat of the bar, in every mode.
+    @Test(arguments: [("2/4", 2), ("2/2", 2), ("C|", 2), ("6/8", 2), ("3/4", 3), ("9/8", 3), ("4/4", 4), ("C", 4), ("12/8", 4), ("5/4", 5)])
+    func aSoundForEveryBeat(meter: String, beats: Int) throws {
+        let meter = try #require(Meter(meter))
+        for mode in AccentMode.allCases {
+            #expect(ClickPattern(accents: mode, custom: [2: [.accent, .accent]]).beatSounds(for: meter).count == beats)
+        }
+    }
+
     @Test func beatsPastTheBarAreWeak() {
         for mode in AccentMode.allCases {
             let pattern = ClickPattern(accents: mode, custom: [2: [.off, .off]])
@@ -99,11 +108,19 @@ struct MetronomeSettingsTests {
 
     // MARK: - Count-in
 
-    @Test func countInIgnoresThePattern() {
-        let silent = ClickPattern(subdivision: .halves, accents: .custom, custom: [2: [.off, .off]])
+    @Test func countInBeatsIgnoreTheAccents() {
+        let silent = ClickPattern(accents: .custom, custom: [2: [.off, .off]])
         #expect(silent.sound(for: click(1, in: twoFour, countIn: true)) == .strong)
         #expect(silent.sound(for: click(2, in: twoFour, countIn: true)) == .weak)
         #expect(silent.sound(for: click(1, .half, in: twoFour, countIn: true)) == nil)
+    }
+
+    @Test func countInHasTheSubdivisions() {
+        let triplets = ClickPattern(subdivision: .triplets)
+        #expect(triplets.sound(for: click(1, .third, in: twoFour, countIn: true)) == .subdivision)
+        #expect(triplets.sound(for: click(1, .half, in: twoFour, countIn: true)) == nil)
+        let equal = ClickPattern(subdivision: .triplets, accents: .allEqual)
+        #expect(equal.sound(for: click(1, .third, in: twoFour, countIn: true)) == .weak)
     }
 
     // MARK: - Remembered

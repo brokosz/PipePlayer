@@ -50,12 +50,9 @@ struct ClickPattern: Codable, Equatable, Sendable {
 
     /// Nil when `click` is silent.
     func sound(for click: Click) -> ClickSound? {
-        if click.isCountIn {
-            // Always a plain count: a pattern with beats off, or full of
-            // subdivisions, is hard to come in on.
-            guard click.place == .beat else { return nil }
-            return click.beat == 1 ? .strong : .weak
-        }
+        // Every beat is always counted in: a pattern with some off is hard to
+        // come in on.
+        if click.isCountIn, click.place == .beat { return click.beat == 1 ? .strong : .weak }
         guard subdivision.includes(click.place) else { return nil }
         // Equal means every click, not only the beats.
         guard click.place == .beat else { return accents == .allEqual ? .weak : .subdivision }

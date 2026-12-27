@@ -220,6 +220,20 @@ struct ClickGridTests {
         #expect(jig.allSatisfy { $0.click.isCountIn })
     }
 
+    /// Two bars are a plain bar, then one with the subdivisions, whatever the
+    /// pickup takes out of it.
+    @Test func onlyTheCountInsLastBarIsSubdivided() {
+        func halves(_ tune: Tune, _ duration: Double, isCountIn: Bool = true) -> [Double] {
+            ClickGrid.leadInClicks(for: tune, tempo: 60, duration: duration, isCountIn: isCountIn)
+                .filter { $0.click.place == .half }.map(\.time)
+        }
+        #expect(halves(tune("2/4", [2]), 2) == [-1.5, -0.5])
+        #expect(halves(tune("2/4", [2]), 4) == [-1.5, -0.5])
+        #expect(halves(tune("4/4", [1], [4]), 7) == [-2.5, -1.5, -0.5])
+        // The E lead-in with the metronome on isn't a count-in.
+        #expect(halves(tune("2/4", [2]), 2, isCountIn: false) == [-1.5, -0.5])
+    }
+
     @Test func clicksAreInOrder() {
         let clicks = ClickGrid.clicks(for: tune("6/8", [0.5], [3], [2.5], repeats: true), tempo: 90)
         #expect(clicks.map(\.time) == clicks.map(\.time).sorted())

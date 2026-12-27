@@ -102,7 +102,8 @@ Added after the first approval, at Brad's request.
 - A pickup comes out of the last bar: 1 bar in 4/4 with a one-beat pickup is three clicks, then the tune.
 - Only when playing from the very top, like the lead-in. Not mid-tune, not in a part or tune-in-set loop, and only before the first pass of a whole-tune loop.
 - It plays whether or not the metronome toggle is on, so you can be counted in and then play without a click. **(mine)**
-- Beats only, strong on beat 1 and weak on the rest, whatever the subdivision and accent settings. A custom pattern with beats off would make a poor count. **(mine)**
+- Strong on beat 1 and weak on the rest, whatever the accent setting. A custom pattern with beats off would make a poor count. **(mine)**
+- The subdivision setting applies too. With 2 bars, only the second has it. (Changed after Brad tried it: it was beats only.)
 - With the E lead-in also on, both end as the tune starts: the E joins for the last two beats. The wait is the longer of the two, not the sum. **(mine)**
 - App-wide and remembered, like the rest of the popover. Never exported or sent to MIDI Out.
 

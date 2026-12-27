@@ -92,6 +92,9 @@ enum ClickGrid {
 
     /// The clicks in the `duration` seconds before the tune starts at 0,
     /// counted back from its first downbeat through any pickup.
+    ///
+    /// Only a count-in's last bar has subdivisions: in two bars, the first
+    /// gives the beat and the second how it's divided.
     static func leadInClicks(for tune: Tune, tempo: Double, duration: TimeInterval, isCountIn: Bool) -> [TimedClick] {
         guard duration > 0 else { return [] }
         let meter = firstMeter(of: tune)
@@ -103,7 +106,8 @@ enum ClickGrid {
             let beatStart = pickup - Double(beatsBack) * meter.beatLength
             guard (beatStart + meter.beatLength) * secondsPerQuarter > -duration + epsilon else { break }
             let beat = meter.beatsPerBar - (beatsBack - 1) % meter.beatsPerBar
-            for place in Click.Place.allCases {
+            let isSubdivided = !isCountIn || beatsBack <= meter.beatsPerBar
+            for place in Click.Place.allCases where place == .beat || isSubdivided {
                 let time = (beatStart + place.fraction * meter.beatLength) * secondsPerQuarter
                 guard time >= -duration - epsilon, time < -epsilon else { continue }
                 clicks.append(TimedClick(time: time, click: Click(beat: beat, meter: meter, place: place, isCountIn: isCountIn)))
