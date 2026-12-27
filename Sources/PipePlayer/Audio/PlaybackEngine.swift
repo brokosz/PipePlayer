@@ -654,7 +654,7 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
             // Timed from exactly what MIDIEventBuilder plays (pointing and
             // grace notes applied), so seams and the bar line up with audio.
             let melodyTimeline = segment.voices.first.map {
-                PlayOrder.timeline(of: EmbellishmentExpander.expand(tune: PerformanceStyle.apply(to: $0.tune)), tempo: segment.tempo)
+                PlayOrder.timeline(of: PlayOrder.performed($0.tune).played, tempo: segment.tempo)
             } ?? []
             timeline += melodyTimeline.map { $0.offset(by: cursor, tuneIndex: segmentIndex) }
             var longestVoice: TimeInterval = 0
