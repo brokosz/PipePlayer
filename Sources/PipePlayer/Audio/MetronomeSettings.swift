@@ -27,6 +27,14 @@ enum ClickSound: CaseIterable, Sendable {
     case strong, medium, weak, subdivision
 }
 
+/// What the metronome sounds like.
+enum ClickVoice: String, CaseIterable, Sendable {
+    /// The bundled sample.
+    case click
+    /// A short tone made by the app.
+    case beep
+}
+
 /// Bars of clicks before the tune.
 enum CountIn: Int, CaseIterable, Codable, Sendable {
     case off = 0, oneBar = 1, twoBars = 2
@@ -49,7 +57,8 @@ struct ClickPattern: Codable, Equatable, Sendable {
             return click.beat == 1 ? .strong : .weak
         }
         guard subdivision.includes(click.place) else { return nil }
-        guard click.place == .beat else { return .subdivision }
+        // Equal means every click, not only the beats.
+        guard click.place == .beat else { return accents == .allEqual ? .weak : .subdivision }
         let sounds = beatSounds(for: click.meter)
         return sounds.indices.contains(click.beat - 1) ? sounds[click.beat - 1] : .weak
     }
@@ -108,12 +117,15 @@ final class MetronomeSettings: ObservableObject {
     static let patternKey = "PipePlayer.metronomePattern"
     static let countInKey = "PipePlayer.metronomeCountIn"
     static let volumeKey = "PipePlayer.metronomeVolume"
+    static let voiceKey = "PipePlayer.metronomeSound"
 
     @Published var pattern: ClickPattern {
         didSet { if let data = try? JSONEncoder().encode(pattern) { defaults.set(data, forKey: Self.patternKey) } }
     }
     @Published var countIn: CountIn { didSet { defaults.set(countIn.rawValue, forKey: Self.countInKey) } }
     @Published var volume: Double { didSet { defaults.set(volume, forKey: Self.volumeKey) } }
+
+    @Published var voice: ClickVoice { didSet { defaults.set(voice.rawValue, forKey: Self.voiceKey) } }
 
     private let defaults: UserDefaults
 
@@ -123,5 +135,6 @@ final class MetronomeSettings: ObservableObject {
             .flatMap { try? JSONDecoder().decode(ClickPattern.self, from: $0) } ?? ClickPattern()
         countIn = CountIn(rawValue: defaults.integer(forKey: Self.countInKey)) ?? .off
         volume = defaults.object(forKey: Self.volumeKey) as? Double ?? 0.7
+        voice = defaults.string(forKey: Self.voiceKey).flatMap(ClickVoice.init) ?? .click
     }
 }

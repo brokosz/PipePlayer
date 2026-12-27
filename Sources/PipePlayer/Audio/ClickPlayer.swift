@@ -1,44 +1,93 @@
 import Foundation
 @preconcurrency import AVFoundation
 
-/// The metronome's sounds, all made from one click: the app's bundled sample
-/// (`Resources/Clicks/click.wav`), or a tick made here when that isn't there
-/// (`swift run`, tests) or can't be read.
+/// The metronome's sounds, all made from one source: the app's bundled sample
+/// (`Resources/Clicks/click.wav`), or a tone made here — chosen as "beep", or
+/// standing in when the sample isn't there (`swift run`, tests) or can't be
+/// read.
 enum ClickSamples {
     /// Every sound is converted to this, so one player node can play them all.
     static let format = AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 1)!
 
-    /// How far each sound is pitched from the click as recorded, and how loud
-    /// it is. Pitched apart as well as louder, so an accent still reads on
-    /// laptop speakers under the pipes.
+    /// How far each sound is pitched above a normal beat, and how loud it is.
+    /// Pitched apart as well as louder, so an accent still reads on laptop
+    /// speakers under the pipes.
     private static func voicing(of sound: ClickSound) -> (pitch: Double, level: Float) {
         switch sound {
-        case .strong: return (2, 1)
-        case .medium: return (1.5, 0.8)
-        case .weak: return (1, 0.65)
-        case .subdivision: return (1, 0.3)
+        case .strong: return (1.6, 1)
+        case .medium: return (1.26, 0.9)
+        case .weak: return (1, 0.8)
+        case .subdivision: return (1, 0.4)
         }
     }
 
-    static func load(from folder: URL?) -> [ClickSound: AVAudioPCMBuffer] {
-        let click = folder.flatMap { sample(at: $0.appendingPathComponent("click.wav")) } ?? tick()
-        let peak = click.map(abs).max() ?? 1
+    /// Everything below this is taken out of the sample, which is mostly a
+    /// low thump: that's where the drums are, and it was lost under them.
+    private static let sampleCutoff = 2500.0
+
+    static func load(_ voice: ClickVoice, from folder: URL?) -> [ClickSound: AVAudioPCMBuffer] {
+        let recorded = voice == .click ? folder.flatMap { sample(at: $0.appendingPathComponent("click.wav")) } : nil
+        // An octave up from the recording, for the same reason.
+        let click = recorded.map { trimmed(ringing(highPassed(pitched($0, by: 2)))) } ?? tone()
         var sounds: [ClickSound: AVAudioPCMBuffer] = [:]
         for sound in ClickSound.allCases {
             let (pitch, level) = voicing(of: sound)
-            sounds[sound] = buffer(pitched(click, by: pitch).map { $0 / peak * level })
+            let samples = pitched(click, by: pitch)
+            let peak = samples.map(abs).max() ?? 1
+            sounds[sound] = buffer(samples.map { $0 / peak * level })
         }
         return sounds
     }
 
-    private static func tick() -> [Float] {
+    private static func tone() -> [Float] {
         let count = Int(0.03 * format.sampleRate)
         return (0..<count).map { i in
             let t = Double(i) / format.sampleRate
             // Silent by the end, so it can't finish on a pop.
             let fade = exp(-t * 150) * (1 - Double(i) / Double(count))
-            return Float(fade * cos(2 * .pi * 1000 * t))
+            return Float(fade * cos(2 * .pi * 2200 * t))
         }
+    }
+
+    /// Two passes of a second-order high-pass (24 dB an octave).
+    private static func highPassed(_ samples: [Float]) -> [Float] {
+        let w = 2 * Double.pi * sampleCutoff / format.sampleRate
+        let alpha = sin(w) / 2.0.squareRoot()
+        let a0 = 1 + alpha
+        let b0 = (1 + cos(w)) / 2 / a0, b1 = -(1 + cos(w)) / a0
+        let a1 = -2 * cos(w) / a0, a2 = (1 - alpha) / a0
+        func pass(_ input: [Double]) -> [Double] {
+            var x1 = 0.0, x2 = 0.0, y1 = 0.0, y2 = 0.0
+            return input.map { x in
+                let y = b0 * x + b1 * x1 + b0 * x2 - a1 * y1 - a2 * y2
+                (x2, x1, y2, y1) = (x1, x, y1, y)
+                return y
+            }
+        }
+        return pass(pass(samples.map(Double.init))).map(Float.init)
+    }
+
+    /// Struck like a woodblock: the sample is over in a millisecond, too
+    /// short to hear under drums however bright it is.
+    private static func ringing(_ samples: [Float]) -> [Float] {
+        let frequency = 2600.0, decay = 0.004
+        let radius = exp(-1 / (decay * format.sampleRate))
+        let turn = 2 * cos(2 * .pi * frequency / format.sampleRate) * radius
+        let tail = Int(3 * decay * format.sampleRate)
+        var y1 = 0.0, y2 = 0.0
+        return (0..<samples.count + tail).map { i in
+            let y = (i < samples.count ? Double(samples[i]) : 0) + turn * y1 - radius * radius * y2
+            (y2, y1) = (y1, y)
+            // Silent by the end, so it can't finish on a pop.
+            return Float(y * min(1, Double(samples.count + tail - i) / Double(tail)))
+        }
+    }
+
+    /// Without any near-silence at the front, which would make it late.
+    private static func trimmed(_ samples: [Float]) -> [Float] {
+        let peak = samples.map(abs).max() ?? 0
+        guard peak > 0, let start = samples.firstIndex(where: { abs($0) > 0.01 * peak }) else { return samples }
+        return Array(samples[start...])
     }
 
     /// Played `ratio` times as fast, so that much higher and shorter.
@@ -66,8 +115,7 @@ enum ClickSamples {
         return Array(UnsafeBufferPointer(start: data[0], count: Int(buffer.frameLength)))
     }
 
-    /// Reads a file, starting where its sound does: silence at the front
-    /// would make every click late.
+    /// Nil when the file can't be read, or there's nothing in it.
     private static func sample(at url: URL) -> [Float]? {
         guard let file = try? AVAudioFile(forReading: url), file.length > 0,
               let source = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length)),
@@ -88,10 +136,8 @@ enum ClickSamples {
             return isRead ? nil : input
         }
         guard error == nil else { return nil }
-        let samples = samples(of: converted)
-        guard let peak = samples.map(abs).max(), peak > 0,
-              let start = samples.firstIndex(where: { abs($0) > 0.01 * peak }) else { return nil }
-        return Array(samples[start...])
+        let samples = trimmed(samples(of: converted))
+        return samples.contains { $0 != 0 } ? samples : nil
     }
 }
 
@@ -104,14 +150,17 @@ enum ClickSamples {
 final class ClickPlayer: @unchecked Sendable {
     private let engine: AVAudioEngine
     private let node = AVAudioPlayerNode()
-    private let sounds: [ClickSound: AVAudioPCMBuffer]
+    private let sounds: [ClickVoice: [ClickSound: AVAudioPCMBuffer]]
     private let lock = NSLock()
     private var isSuspended = false
     private var played = 0
+    private var currentVoice = ClickVoice.click
 
     init(engine: AVAudioEngine, samplesFolder: URL? = Bundle.main.resourceURL?.appendingPathComponent("Clicks")) {
         self.engine = engine
-        sounds = ClickSamples.load(from: samplesFolder)
+        sounds = Dictionary(uniqueKeysWithValues: ClickVoice.allCases.map {
+            ($0, ClickSamples.load($0, from: samplesFolder))
+        })
         engine.attach(node)
         engine.connect(node, to: engine.mainMixerNode, format: ClickSamples.format)
     }
@@ -119,6 +168,11 @@ final class ClickPlayer: @unchecked Sendable {
     var volume: Float {
         get { node.volume }
         set { node.volume = newValue }
+    }
+
+    var voice: ClickVoice {
+        get { lock.withLock { currentVoice } }
+        set { lock.withLock { currentVoice = newValue } }
     }
 
     /// How many clicks have been played, for tests.
@@ -129,7 +183,7 @@ final class ClickPlayer: @unchecked Sendable {
         defer { lock.unlock() }
         // Starting a node whose engine isn't running is an exception, not an
         // error, so this has to be certain.
-        guard !isSuspended, engine.isRunning, let buffer = sounds[sound] else { return }
+        guard !isSuspended, engine.isRunning, let buffer = sounds[currentVoice]?[sound] else { return }
         if !node.isPlaying { node.play() }
         node.scheduleBuffer(buffer, at: nil, options: .interrupts)
         played += 1

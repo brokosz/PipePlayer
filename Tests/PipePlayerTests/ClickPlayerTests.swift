@@ -60,7 +60,7 @@ struct ClickPlayerTests {
         defer { for url in [empty, corrupt] { try? FileManager.default.removeItem(at: url) } }
         try Data("not audio".utf8).write(to: corrupt.appendingPathComponent("click.wav"))
         for source in [nil, empty, corrupt] {
-            let sounds = ClickSamples.load(from: source)
+            let sounds = ClickSamples.load(.click, from: source)
             for sound in ClickSound.allCases {
                 #expect(peak(sounds[sound]) > 0.1)
             }
@@ -71,17 +71,18 @@ struct ClickPlayerTests {
         let url = try folder()
         defer { try? FileManager.default.removeItem(at: url) }
         try writeTone(to: url.appendingPathComponent("click.wav"), silence: 0.1, level: 0.8)
-        let sounds = ClickSamples.load(from: url)
+        let sounds = ClickSamples.load(.click, from: url)
         for sound in ClickSound.allCases {
             let buffer = try #require(sounds[sound])
             #expect(buffer.format == ClickSamples.format)
             #expect(abs(samples(buffer)[0]) > 0.01 * peak(buffer))
         }
-        // A tenth of a second, at its own pitch — give or take a few extra
-        // crossings where resampling rings at the tone's hard edges.
+        // A normal beat is an octave above the recording, so half as long
+        // plus its ring — give or take a few extra crossings where filtering rings at the
+        // tone's hard edges.
         let weak = try #require(sounds[.weak])
-        #expect(abs(Double(weak.frameLength) / weak.format.sampleRate - 0.1) < 0.01)
-        #expect(abs(crossings(weak) - 2000) < 200)
+        #expect(abs(Double(weak.frameLength) / weak.format.sampleRate - 0.05) < 0.02)
+        #expect(abs(crossings(weak) - 4000) < 400)
     }
 
     @Test func accentsArePitchedUpAndLouder() throws {
@@ -89,7 +90,7 @@ struct ClickPlayerTests {
         defer { try? FileManager.default.removeItem(at: url) }
         try writeTone(to: url.appendingPathComponent("click.wav"), silence: 0, level: 0.8)
         for source in [nil, url] {
-            let sounds = ClickSamples.load(from: source)
+            let sounds = ClickSamples.load(.click, from: source)
             let strong = try #require(sounds[.strong]), medium = try #require(sounds[.medium])
             let weak = try #require(sounds[.weak]), subdivision = try #require(sounds[.subdivision])
             #expect(crossings(strong) > 1.2 * crossings(medium))
@@ -105,10 +106,62 @@ struct ClickPlayerTests {
         let shipped = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("Resources/Clicks")
-        let weak = try #require(ClickSamples.load(from: shipped)[.weak])
-        let tick = try #require(ClickSamples.load(from: nil)[.weak])
+        let weak = try #require(ClickSamples.load(.click, from: shipped)[.weak])
+        let tick = try #require(ClickSamples.load(.click, from: nil)[.weak])
         #expect(samples(weak) != samples(tick))
         #expect(weak.frameLength < 1100) // 23 ms
+    }
+
+    /// How much of a sound is above `cutoff`, where drums leave room.
+    private func share(of buffer: AVAudioPCMBuffer, above cutoff: Double) -> Double {
+        let values = samples(buffer).map(Double.init)
+        let step = 100.0
+        var low = 0.0, high = 0.0
+        for frequency in stride(from: step, to: 16_000, by: step) {
+            let turn = 2 * Double.pi * frequency / buffer.format.sampleRate
+            var re = 0.0, im = 0.0
+            for (i, value) in values.enumerated() {
+                re += value * cos(turn * Double(i))
+                im += value * sin(turn * Double(i))
+            }
+            if frequency < cutoff { low += re * re + im * im } else { high += re * re + im * im }
+        }
+        return high / (low + high)
+    }
+
+    @Test func everyClickCutsThroughDrums() throws {
+        let shipped = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Resources/Clicks")
+        for voice in ClickVoice.allCases {
+            let sounds = ClickSamples.load(voice, from: shipped)
+            for sound in ClickSound.allCases {
+                #expect(share(of: try #require(sounds[sound]), above: 1500) > 0.8, "\(voice) \(sound)")
+            }
+        }
+    }
+
+    /// Bright isn't enough: a click over in a fraction of a millisecond is
+    /// still lost. The sample has to carry like the beep does.
+    @Test func theSampleRingsLongEnoughToHear() throws {
+        let shipped = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Resources/Clicks")
+        let clicks = ClickSamples.load(.click, from: shipped), beeps = ClickSamples.load(.beep, from: shipped)
+        for sound in ClickSound.allCases {
+            let click = samples(try #require(clicks[sound])).map { $0 * $0 }.reduce(0, +)
+            let beep = samples(try #require(beeps[sound])).map { $0 * $0 }.reduce(0, +)
+            #expect(click > 0.4 * beep, "\(sound)")
+        }
+    }
+
+    @Test func theVoicesDiffer() throws {
+        let shipped = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Resources/Clicks")
+        let click = try #require(ClickSamples.load(.click, from: shipped)[.strong])
+        let beep = try #require(ClickSamples.load(.beep, from: shipped)[.strong])
+        #expect(samples(click) != samples(beep))
     }
 
     @Test func playingWhileTheEngineIsStoppedDoesNothing() {

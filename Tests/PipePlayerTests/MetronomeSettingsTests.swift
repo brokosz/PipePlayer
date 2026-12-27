@@ -22,6 +22,13 @@ struct MetronomeSettingsTests {
         #expect(ClickPattern(accents: .allEqual).beatSounds(for: fourFour) == [.weak, .weak, .weak, .weak])
     }
 
+    @Test func allEqualIncludesTheSubdivisions() {
+        let pattern = ClickPattern(subdivision: .quarters, accents: .allEqual)
+        for place in Click.Place.allCases where Subdivision.quarters.includes(place) {
+            #expect(pattern.sound(for: click(1, place, in: twoFour)) == .weak)
+        }
+    }
+
     @Test func strongWeak() {
         let pattern = ClickPattern(accents: .strongWeak)
         #expect(pattern.beatSounds(for: fourFour) == [.strong, .weak, .medium, .weak])
@@ -106,6 +113,7 @@ struct MetronomeSettingsTests {
         #expect(settings.pattern == ClickPattern(subdivision: .beat, accents: .firstBeat, custom: [:]))
         #expect(settings.countIn == .off)
         #expect(settings.volume == 0.7)
+        #expect(settings.voice == .click)
     }
 
     @Test func settingsAreRemembered() {
@@ -115,9 +123,11 @@ struct MetronomeSettingsTests {
         settings.pattern.tapBeat(2, in: fourFour)
         settings.countIn = .twoBars
         settings.volume = 0.3
+        settings.voice = .beep
         let restored = MetronomeSettings(defaults: defaults)
         #expect(restored.pattern == settings.pattern)
         #expect(restored.countIn == .twoBars)
         #expect(restored.volume == 0.3)
+        #expect(restored.voice == .beep)
     }
 }

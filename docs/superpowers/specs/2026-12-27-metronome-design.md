@@ -110,8 +110,12 @@ Added after the first approval, at Brad's request.
 
 - One player node per `PlaybackEngine`, connected to the main mixer.
 - **One bundled click**, chosen by Brad: `Resources/Clicks/click.wav`, [MPC Metronome click](https://freesound.org/people/trader_one/sounds/684106/) by trader_one, CC0. `package_app.sh` copies it into the app, and the README credits it.
-  - All four sounds are made from it: strong is pitched up an octave, medium a fifth, weak and subdivision play as recorded. Each is quieter than the one before. **(mine: the exact pitches and levels)**
+  - Changed after Brad tried it: too low, and lost under drums. The recording is mostly energy below 1 kHz, so it's raised an octave, high-passed at 2.5 kHz and given a short ring.
+  - All four sounds are made from that: strong is pitched ×1.6, medium ×1.26, weak and subdivision ×1. Each is quieter than the one before. **(mine: the exact pitches and levels)**
   - Any silence at the front is trimmed. It would make every click late.
+- **Sound setting:** Click (the sample) or Beep (a 2.2 kHz tone generated in code, pitched the same way), app-wide.
+- **All equal** makes subdivisions identical to beats as well.
+- **Volume:** the instrument has its own mixer, so the main volume slider no longer changes the click.
 - **Fallback:** a tick generated in code, pitched the same way, when the sample isn't there or can't be read. That covers `swift run` and tests.
 - Click volume is the node's own volume. The main volume applies on top.
 - It plays through the Mac with MIDI Out on.

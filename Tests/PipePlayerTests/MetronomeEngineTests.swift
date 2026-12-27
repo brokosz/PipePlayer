@@ -121,6 +121,22 @@ struct MetronomeEngineTests {
         #expect(try await clicksHeard { _ in } == 2)
     }
 
+    @Test func theMainVolumeLeavesTheClickAlone() {
+        let engine = makeEngine()
+        metronome.volume = 0.9
+        engine.volume = 0
+        #expect(engine.outputVolume == 0)
+        #expect(engine.masterVolume == 1)
+        #expect(abs(engine.clickPlayer.volume - 0.9) < 1e-6)
+    }
+
+    @Test func choosingASoundReachesThePlayer() {
+        let engine = makeEngine()
+        #expect(engine.clickPlayer.voice == .click)
+        metronome.voice = .beep
+        #expect(engine.clickPlayer.voice == .beep)
+    }
+
     // MARK: - Loops
 
     @Test func wholeTuneLoopWrapsInTheScheduler() {

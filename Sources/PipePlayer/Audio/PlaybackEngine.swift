@@ -144,9 +144,11 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
     /// Applied at the main mixer, so it reaches a hosted plugin and
     /// export as well as the built-in sampler.
     @Published var volume: Float = 0.8 {
-        didSet { engine.mainMixerNode.outputVolume = volume }
+        didSet { instrumentMixer.outputVolume = volume }
     }
-    var outputVolume: Float { engine.mainMixerNode.outputVolume }
+    var outputVolume: Float { instrumentMixer.outputVolume }
+    /// Everything together, the metronome included: always full.
+    var masterVolume: Float { engine.mainMixerNode.outputVolume }
     @Published private(set) var loopMode: LoopMode = .off
     /// The parts being looped in `.part` mode, as positions in
     /// `partTimeline` — usually one; shift-clicking a part stretches it to
@@ -266,6 +268,9 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
     private let engine = AVAudioEngine()
     private let sampler: AVAudioUnitSampler
     private var hostedInstrument: AVAudioUnitMIDIInstrument?
+    /// The instrument goes through its own mixer, so the volume slider turns
+    /// down the tune and leaves the metronome where it is.
+    private let instrumentMixer = AVAudioMixerNode()
     let clickPlayer: ClickPlayer
     private let midiOutput = MIDIOutputManager()
     private let scheduler = PlaybackScheduler()
@@ -348,7 +353,9 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
         self.settings = settings
         self.sampler = sampler
         engine.attach(sampler)
-        engine.connect(sampler, to: engine.mainMixerNode, format: nil)
+        engine.attach(instrumentMixer)
+        engine.connect(instrumentMixer, to: engine.mainMixerNode, format: nil)
+        engine.connect(sampler, to: instrumentMixer, format: nil)
         clickPlayer = ClickPlayer(engine: engine)
         do {
             try engine.start()
@@ -364,6 +371,8 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
         metronome.$pattern.sink { [weak self] pattern in self?.metronomeState.update { $0.pattern = pattern } }
             .store(in: &settingsObservations)
         metronome.$countIn.sink { [weak self] in self?.countIn = $0 }
+            .store(in: &settingsObservations)
+        metronome.$voice.sink { [weak self] in self?.clickPlayer.voice = $0 }
             .store(in: &settingsObservations)
         metronome.$volume.sink { [weak self] in self?.clickPlayer.volume = Float($0) }
             .store(in: &settingsObservations)
@@ -532,7 +541,7 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
             engine.detach(old)
         }
         engine.attach(avAudioUnit)
-        engine.connect(avAudioUnit, to: engine.mainMixerNode, format: nil)
+        engine.connect(avAudioUnit, to: instrumentMixer, format: nil)
         hostedInstrument = avAudioUnit as? AVAudioUnitMIDIInstrument
         hostedComponent = component
         do {

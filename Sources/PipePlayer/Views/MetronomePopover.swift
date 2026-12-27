@@ -57,6 +57,15 @@ struct MetronomePopover: View {
                 .labelsHidden()
                 .help("Clicks before the tune or set starts, even with the metronome off")
             }
+            row("Sound") {
+                Picker("Sound", selection: $settings.voice) {
+                    Text("Click").tag(ClickVoice.click)
+                    Text("Beep").tag(ClickVoice.beep)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
+            }
             row("Click volume") {
                 Slider(value: $settings.volume, in: 0...1, step: 0.1) {
                     Text("Click volume")
@@ -67,6 +76,7 @@ struct MetronomePopover: View {
                 }
                 .labelsHidden()
                 .accessibilityLabel("Click volume")
+                .help("Only the metronome. The volume slider in the main window is only the tune.")
             }
         }
         .padding(16)
