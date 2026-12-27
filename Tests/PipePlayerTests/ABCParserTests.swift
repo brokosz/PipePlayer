@@ -306,4 +306,35 @@ struct ABCParserTests {
         let notes = try firstMeasure("A>B c>d e>f g>a|")
         #expect(notes.reduce(0) { $0 + $1.duration } == 4.0)
     }
+
+    // MARK: - Meters
+
+    @Test func bodyMeterLineChangesTheMeter() throws {
+        let tune = try ABCParser.parse("X:1\nT:T\nM:2/4\nL:1/8\nK:HP\nA2B2|\nM:6/8\nc3d3|")
+        #expect(tune.parts.flatMap(\.measures).map(\.meter) == [Meter("2/4"), Meter("6/8")])
+        #expect(tune.timeSignature == "2/4")
+        #expect(tune.parts.flatMap(\.measures).flatMap(\.notes).count == 4)
+    }
+
+    @Test func inlineMeterChangesTheMeter() throws {
+        let tune = try ABCParser.parse("X:1\nT:T\nM:2/4\nL:1/8\nK:HP\nA2B2|[M:6/8]c3d3|[M:C|]e4f4|")
+        #expect(tune.parts.flatMap(\.measures).map(\.meter) == [Meter("2/4"), Meter("6/8"), Meter("2/2")])
+        #expect(tune.timeSignature == "2/4")
+    }
+
+    @Test func aSetKeepsEachTunesMeterAndStretch() throws {
+        let tune = try ABCParser.parse("X:1\nT:A\nM:2/4\nL:1/8\nQ:60\nK:HP\nA2A2|\n\nX:2\nT:B\nM:6/8\nL:1/8\nQ:1/4=90\nK:HP\nA3A3|A3A3|")
+        #expect(tune.parts.map(\.startsTune) == [true, true])
+        #expect(tune.parts[0].measures.map(\.meter) == [Meter("2/4")])
+        #expect(tune.parts[0].measures[0].stretch == 1)
+        #expect(tune.parts[1].measures.map(\.meter) == [Meter("6/8"), Meter("6/8")])
+        #expect(tune.parts[1].measures.allSatisfy { abs($0.stretch - 60.0 / 90) < 1e-9 })
+    }
+
+    @Test func noStatedMeterIsNil() throws {
+        for header in ["", "M:none\n"] {
+            let tune = try ABCParser.parse("X:1\nT:T\n\(header)L:1/8\nK:HP\nA2B2|")
+            #expect(tune.parts.flatMap(\.measures).map(\.meter) == [nil])
+        }
+    }
 }

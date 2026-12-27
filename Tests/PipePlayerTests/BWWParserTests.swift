@@ -490,4 +490,37 @@ struct BWWParserTests {
         let expanded = EmbellishmentExpander.expand(notes[0])
         #expect(expanded.map(\.pitch) == [.highG, .b, .lowA, .b])
     }
+
+    // MARK: - Meters
+
+    private func meterTune(_ body: String) -> String {
+        """
+        Bagpipe Music Writer Gold:1.0
+
+        "Test",(T,L,10,10,Times New Roman,14,0)
+        TuneTempo,80
+        \(body)
+        """
+    }
+
+    @Test func aMidTuneMeterChangeKeepsBoth() throws {
+        let tune = try BWWParser.parse(meterTune("""
+        2_4
+        & sharpf sharpc I!
+        LA_4 B_4 !
+        6_8
+        C_4 'c D_8 C_4 'c !I
+        """))
+        #expect(tune.parts.flatMap(\.measures).map(\.meter) == [Meter("2/4"), Meter("6/8")])
+        #expect(tune.timeSignature == "2/4")
+        // Tempo is read as it always was: at the last meter's beat.
+        #expect(tune.tempo == 120)
+        #expect(tune.tempoScaleFactor == 1.5)
+    }
+
+    @Test func noStatedMeterIsNil() throws {
+        let tune = try BWWParser.parse(meterTune("& sharpf sharpc I!\nLA_4 B_4 !I"))
+        #expect(tune.parts.flatMap(\.measures).map(\.meter) == [nil])
+        #expect(tune.timeSignature == "2/4")
+    }
 }
