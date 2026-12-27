@@ -58,6 +58,12 @@ enum PerformanceStyle {
             let total = da + db
             let cut = total * strathspeyCutFraction
             let firstIsLong = da > db
+            // Only how it's played changes. Where graces have already made
+            // that differ from the page, the page stays as it was.
+            if a.writtenDuration != nil || b.writtenDuration != nil {
+                notes[i].writtenDuration = PlayOrder.writtenBeats(of: a)
+                notes[i + 1].writtenDuration = PlayOrder.writtenBeats(of: b)
+            }
             notes[i].duration = firstIsLong ? total - cut : cut
             notes[i + 1].duration = firstIsLong ? cut : total - cut
             notes[i].isDotted = false

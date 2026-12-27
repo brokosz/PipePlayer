@@ -230,4 +230,48 @@ struct ClickGridTests {
         #expect(ClickGrid.clicks(for: .empty, tempo: 60).isEmpty)
         #expect(ClickGrid.clicks(for: tune("2/4", parts: [TunePart(measures: [])]), tempo: 60).isEmpty)
     }
+
+    // MARK: - Grace notes written out as notes (ABC, MusicXML)
+
+    /// Where the `index`th note of the tune starts, as played.
+    private func start(ofNote index: Int, in tune: Tune) -> Double {
+        let notes = tune.parts.flatMap(\.measures).flatMap(\.notes)
+        return notes[..<index].reduce(0) { $0 + PlayOrder.beats(of: $1) } * 60 / tune.tempo
+    }
+
+    @Test func aBigOrnamentInABCStretchesItsBeat() throws {
+        // Four graces on a sixteenth overrun it by an eighth of a beat.
+        let tune = try ABCParser.parse("X:1\nT:T\nM:2/4\nL:1/16\nQ:1/4=60\nK:HP\n{GdGe}BcdB {gde}dcBA|BcdB dcBA|]\n")
+        let grid = beats(ClickGrid.clicks(for: tune, tempo: tune.tempo))
+        #expect(tune.tempo == 60)
+        #expect(grid.map(\.beat) == [1, 2, 1, 2])
+        // Beat 2 is on the first grace of the ornament that decorates it.
+        #expect(abs(grid[1].time - start(ofNote: 8, in: tune)) < 1e-6)
+        #expect(grid[1].time > 1.1)
+        #expect(abs(grid[2].time - start(ofNote: 15, in: tune)) < 1e-6)
+    }
+
+    @Test func gracesAtTheEndOfABarKeepTheNextOneInTime() throws {
+        let tune = try ABCParser.parse("X:1\nT:T\nM:2/4\nL:1/4\nQ:1/4=60\nK:HP\nBc|{gde}|dc|]\n")
+        let events = MIDIEventBuilder.buildEvents(for: tune, tempoOverride: 60)
+        let end = MIDIEventBuilder.totalDuration(of: events)
+        let grid = beats(ClickGrid.clicks(for: tune, tempo: 60))
+        #expect(grid.allSatisfy { $0.time < end })
+        #expect(grid.count == 4)
+    }
+
+    @Test func graceNotesInMusicXMLHaveNoWrittenLength() throws {
+        let grace = "<note><grace/><pitch><step>G</step><octave>5</octave></pitch><type>32nd</type></note>"
+        let xml = """
+        <?xml version="1.0"?><score-partwise><part-list><score-part id="P1"><part-name>M</part-name></score-part></part-list>
+        <part id="P1"><measure number="1"><attributes><divisions>4</divisions><time><beats>2</beats><beat-type>4</beat-type></time></attributes>
+        \(String(repeating: grace, count: 5))
+        <note><pitch><step>B</step><octave>4</octave></pitch><duration>1</duration><type>16th</type></note>
+        <note><pitch><step>B</step><octave>4</octave></pitch><duration>7</duration></note>
+        </measure></part></score-partwise>
+        """
+        let measure = try #require(try MusicXMLParser.parse(Data(xml.utf8)).parts.first?.measures.first)
+        #expect(measure.notes.map(PlayOrder.writtenBeats).reduce(0, +) == 2)
+        #expect(PlayOrder.beats(of: [measure]) > 2.04)
+    }
 }

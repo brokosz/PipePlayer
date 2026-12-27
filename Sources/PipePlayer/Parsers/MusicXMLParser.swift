@@ -706,6 +706,7 @@ final class MusicXMLParser: NSObject, XMLParserDelegate {
         current.lastResolvedPitch = pitch
 
         let duration: Double
+        let writtenDuration: Double?
         if noteIsGrace {
             // Grace notes conventionally carry no <duration> at all (they
             // borrow time rather than have their own) — matches
@@ -719,15 +720,17 @@ final class MusicXMLParser: NSObject, XMLParserDelegate {
             // heavily-ornamented tune play audibly slower than its stated
             // tempo despite the tempo number itself being correct.
             duration = 0.035
+            writtenDuration = 0
             current.pendingGraceDuration += duration
         } else {
             let written = baseDuration * dotMultiplier * tupletRatio
             let borrowed = min(current.pendingGraceDuration, written * 0.5)
             duration = written - borrowed
+            writtenDuration = borrowed > 0 ? written : nil
             current.pendingGraceDuration = 0
         }
 
-        var note = NoteEvent(pitch: pitch, duration: duration, embellishment: nil)
+        var note = NoteEvent(pitch: pitch, duration: duration, embellishment: nil, writtenDuration: writtenDuration)
         note.isTiedToNext = noteIsTieStart
         current.append(note)
     }

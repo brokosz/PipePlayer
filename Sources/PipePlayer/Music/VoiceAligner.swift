@@ -47,7 +47,7 @@ enum VoiceAligner {
                     var scaledMeasure = measure
                     scaledMeasure.notes = measure.notes.map { note in
                         var scaledNote = note
-                        scaledNote.duration *= scale
+                        scaledNote.stretch(by: scale)
                         return scaledNote
                     }
                     return scaledMeasure
@@ -127,6 +127,7 @@ enum VoiceAligner {
         guard lastBeats + difference > 0.0001 else { return scale(measure, by: target, over: current) }
         var filled = measure
         filled.notes[filled.notes.count - 1].duration = (lastBeats + difference) / (last.isDotted ? 1.5 : 1.0)
+        filled.notes[filled.notes.count - 1].writtenDuration = last.writtenDuration.map { $0 + difference }
         return filled
     }
 
@@ -135,7 +136,7 @@ enum VoiceAligner {
         var scaled = measure
         scaled.notes = measure.notes.map { note in
             var n = note
-            n.duration *= target / current
+            n.stretch(by: target / current)
             return n
         }
         return scaled

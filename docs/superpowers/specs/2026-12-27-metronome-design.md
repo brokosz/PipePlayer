@@ -110,7 +110,7 @@ Added after the first approval, at Brad's request.
 
 - One player node per `PlaybackEngine`, connected to the main mixer.
 - **One bundled click**, chosen by Brad: `Resources/Clicks/click.wav`, [MPC Metronome click](https://freesound.org/people/trader_one/sounds/684106/) by trader_one, CC0. `package_app.sh` copies it into the app, and the README credits it.
-  - Changed after Brad tried it: too low, and lost under drums. The recording is mostly energy below 1 kHz, so it's raised an octave, high-passed at 2.5 kHz and given a short ring.
+  - Changed after Brad tried it: too low, and lost under drums. The recording is mostly energy below 1 kHz, so it's raised half an octave, high-passed at 1.8 kHz and given a short ring. (First a whole octave and 2.5 kHz; he asked for half an octave less.)
   - All four sounds are made from that: strong is pitched ×1.6, medium ×1.26, weak and subdivision ×1. Each is quieter than the one before. **(mine: the exact pitches and levels)**
   - Any silence at the front is trimmed. It would make every click late.
 - **Sound setting:** Click (the sample) or Beep (a 2.2 kHz tone generated in code, pitched the same way), app-wide.

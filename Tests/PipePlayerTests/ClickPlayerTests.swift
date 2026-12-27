@@ -77,12 +77,12 @@ struct ClickPlayerTests {
             #expect(buffer.format == ClickSamples.format)
             #expect(abs(samples(buffer)[0]) > 0.01 * peak(buffer))
         }
-        // A normal beat is an octave above the recording, so half as long
+        // A normal beat is half an octave above the recording, so shorter,
         // plus its ring — give or take a few extra crossings where filtering rings at the
         // tone's hard edges.
         let weak = try #require(sounds[.weak])
-        #expect(abs(Double(weak.frameLength) / weak.format.sampleRate - 0.05) < 0.02)
-        #expect(abs(crossings(weak) - 4000) < 400)
+        #expect(abs(Double(weak.frameLength) / weak.format.sampleRate - 0.071) < 0.02)
+        #expect(abs(crossings(weak) - 2828) < 400)
     }
 
     @Test func accentsArePitchedUpAndLouder() throws {
@@ -109,7 +109,7 @@ struct ClickPlayerTests {
         let weak = try #require(ClickSamples.load(.click, from: shipped)[.weak])
         let tick = try #require(ClickSamples.load(.click, from: nil)[.weak])
         #expect(samples(weak) != samples(tick))
-        #expect(weak.frameLength < 1100) // 23 ms
+        #expect(weak.frameLength < 2000) // 23 ms, and its ring
     }
 
     /// How much of a sound is above `cutoff`, where drums leave room.
@@ -136,7 +136,7 @@ struct ClickPlayerTests {
         for voice in ClickVoice.allCases {
             let sounds = ClickSamples.load(voice, from: shipped)
             for sound in ClickSound.allCases {
-                #expect(share(of: try #require(sounds[sound]), above: 1500) > 0.8, "\(voice) \(sound)")
+                #expect(share(of: try #require(sounds[sound]), above: 1100) > 0.8, "\(voice) \(sound)")
             }
         }
     }

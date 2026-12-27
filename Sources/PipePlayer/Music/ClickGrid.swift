@@ -163,12 +163,28 @@ enum ClickGrid {
         var cursor: TimeInterval = 0
         for pass in PlayOrder.passes(of: written) {
             for (index, measure) in pass.measures.enumerated() {
-                let notes = measure.notes.map { note in
-                    (written: PlayOrder.beats(of: note),
-                     seconds: EmbellishmentExpander.expand(note).reduce(0) { $0 + PlayOrder.beats(of: $1) } * secondsPerBeat)
+                var notes: [(written: Double, seconds: TimeInterval)] = []
+                // Graces written out as notes count with the one they
+                // decorate, so a beat is on the first of them, as it is when
+                // the ornament is named.
+                var graces: TimeInterval = 0
+                for note in measure.notes {
+                    let written = PlayOrder.writtenBeats(of: note)
+                    let seconds = EmbellishmentExpander.expand(note).reduce(0) { $0 + PlayOrder.beats(of: $1) } * secondsPerBeat
+                    if written <= epsilon {
+                        graces += seconds
+                    } else {
+                        notes.append((written, graces + seconds))
+                        graces = 0
+                    }
                 }
+                // Any left over decorate the next bar's first note.
+                if graces > 0 { notes.append((0, graces)) }
                 let writtenBeats = notes.reduce(0) { $0 + $1.written }
-                guard writtenBeats > epsilon else { continue }
+                guard writtenBeats > epsilon else {
+                    cursor += graces
+                    continue
+                }
                 let stretch = measure.stretch > 0 ? measure.stretch : 1
                 let startsTune = index == 0 && pass.number == 1 && written.parts[pass.partIndex].startsTune
                 pieces.append(Piece(

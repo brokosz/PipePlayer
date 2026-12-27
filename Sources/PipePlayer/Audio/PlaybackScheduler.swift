@@ -23,6 +23,9 @@ import Foundation
 final class PlaybackScheduler: @unchecked Sendable {
     private let lock = NSLock()
     private var generation = 0
+    /// Held while a callback runs, so `stop` can wait for it. Recursive, so
+    /// a callback may itself stop.
+    private let callbackLock = NSRecursiveLock()
 
     /// - Parameter loop: when set, play to the range's end and carry on
     ///   from its start, forever (until `stop`), with no gap at the seam:
@@ -42,7 +45,7 @@ final class PlaybackScheduler: @unchecked Sendable {
         stop()
         let slice = loop.map { Self.loopSlice(events, $0) } ?? []
         let isLooping = (loop.map { !$0.isEmpty } ?? false) && !slice.isEmpty
-        let pending = isLooping ? [] : (leadIn + events).filter { $0.time >= startTime }
+        let pending = isLooping ? [] : (leadIn + events).filter { $0.time >= startTime - Self.edgeTolerance }
         guard isLooping || !pending.isEmpty else {
             onFinished()
             return
@@ -68,16 +71,26 @@ final class PlaybackScheduler: @unchecked Sendable {
                         Thread.sleep(forTimeInterval: min(remaining, 0.002))
                         continue
                     }
-                    switch event.kind {
-                    case .noteOn:
-                        onNoteOn(event.note, event.velocity, event.channel)
-                        sounding.insert([event.note, event.channel])
-                    case .noteOff:
-                        onNoteOff(event.note, event.channel)
-                        sounding.remove([event.note, event.channel])
-                    case .click(let click):
-                        onClick(click)
+                    // The Mac slept, or the thread was held up: carry on from
+                    // here rather than play everything missed at once. Ends
+                    // of notes still go out, for any that were sounding.
+                    if remaining < -Self.stallTolerance, event.kind != .noteOff {
+                        index += 1
+                        continue
                     }
+                    let isPlayed = self.deliver(myGeneration) {
+                        switch event.kind {
+                        case .noteOn:
+                            onNoteOn(event.note, event.velocity, event.channel)
+                            sounding.insert([event.note, event.channel])
+                        case .noteOff:
+                            onNoteOff(event.note, event.channel)
+                            sounding.remove([event.note, event.channel])
+                        case .click(let click):
+                            onClick(click)
+                        }
+                    }
+                    guard isPlayed else { return false }
                     index += 1
                 }
                 return true
@@ -98,15 +111,21 @@ final class PlaybackScheduler: @unchecked Sendable {
                         if remaining <= 0.002 { break }
                         Thread.sleep(forTimeInterval: min(remaining, 0.002))
                     }
-                    for key in sounding { onNoteOff(key[0], key[1]) }
+                    guard self?.deliver(myGeneration, {
+                        for key in sounding { onNoteOff(key[0], key[1]) }
+                    }) == true else { return }
                     sounding.removeAll()
-                    pass += 1
+                    // Whole passes missed in a stall are skipped, which
+                    // keeps time with the UI clock (`loopedTime`).
+                    let late = Date().timeIntervalSince(anchor) - seam
+                    let length = loop.upperBound - loop.lowerBound
+                    pass += 1 + (late > Self.stallTolerance ? Int(late / length) : 0)
                 }
                 return
             }
-            let timed = pending.map { (elapsed: $0.time - startTime, event: $0) }
-            if play(timed, sounding: &sounding), let self, self.isCurrent(myGeneration) {
-                onFinished()
+            let timed = pending.map { (elapsed: max(0, $0.time - startTime), event: $0) }
+            if play(timed, sounding: &sounding) {
+                _ = self?.deliver(myGeneration, onFinished)
             }
         }
         thread.name = "com.pipeplayer.scheduler"
@@ -134,6 +153,8 @@ final class PlaybackScheduler: @unchecked Sendable {
     }
 
     static let edgeTolerance: TimeInterval = 1e-6
+    /// How late something can be and still be worth playing.
+    static let stallTolerance: TimeInterval = 0.5
 
     /// When pass `pass` reaches the loop's end, in seconds since starting.
     static func loopPassEnd(_ pass: Int, from startTime: TimeInterval, loop: Range<TimeInterval>) -> TimeInterval {
@@ -175,12 +196,28 @@ final class PlaybackScheduler: @unchecked Sendable {
         return generationToCheck == generation
     }
 
+    /// Runs `callbacks` unless stopped first; false if it was.
+    private func deliver(_ generation: Int, _ callbacks: () -> Void) -> Bool {
+        callbackLock.lock()
+        defer { callbackLock.unlock() }
+        guard isCurrent(generation) else { return false }
+        callbacks()
+        return true
+    }
+
     /// Invalidates any in-flight scheduler thread (it checks `isCurrent` each
     /// loop iteration and exits within ~2ms) rather than tracking/cancelling
     /// the `Thread` object directly.
+    ///
+    /// Waits for a callback already running, a few milliseconds at most.
+    /// Once this returns there are no more, and none still holds on to
+    /// anything: the caller may be about to let the audio engine go, which
+    /// can crash if the scheduler's thread is the one to free it.
     func stop() {
         lock.lock()
         generation += 1
         lock.unlock()
+        callbackLock.lock()
+        callbackLock.unlock()
     }
 }

@@ -23,12 +23,13 @@ enum ClickSamples {
 
     /// Everything below this is taken out of the sample, which is mostly a
     /// low thump: that's where the drums are, and it was lost under them.
-    private static let sampleCutoff = 2500.0
+    private static let sampleCutoff = 1770.0
 
     static func load(_ voice: ClickVoice, from folder: URL?) -> [ClickSound: AVAudioPCMBuffer] {
         let recorded = voice == .click ? folder.flatMap { sample(at: $0.appendingPathComponent("click.wav")) } : nil
-        // An octave up from the recording, for the same reason.
-        let click = recorded.map { trimmed(ringing(highPassed(pitched($0, by: 2)))) } ?? tone()
+        // Half an octave up from the recording, for the same reason. (A
+        // whole one was too high.)
+        let click = recorded.map { trimmed(ringing(highPassed(pitched($0, by: 2.0.squareRoot())))) } ?? tone()
         var sounds: [ClickSound: AVAudioPCMBuffer] = [:]
         for sound in ClickSound.allCases {
             let (pitch, level) = voicing(of: sound)
@@ -70,7 +71,7 @@ enum ClickSamples {
     /// Struck like a woodblock: the sample is over in a millisecond, too
     /// short to hear under drums however bright it is.
     private static func ringing(_ samples: [Float]) -> [Float] {
-        let frequency = 2600.0, decay = 0.004
+        let frequency = 1840.0, decay = 0.0055
         let radius = exp(-1 / (decay * format.sampleRate))
         let turn = 2 * cos(2 * .pi * frequency / format.sampleRate) * radius
         let tail = Int(3 * decay * format.sampleRate)

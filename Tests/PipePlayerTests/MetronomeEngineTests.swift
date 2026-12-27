@@ -233,4 +233,47 @@ struct MetronomeEngineTests {
         #expect(engine.playbackAnchorOffset == -4)
         engine.stop()
     }
+
+    @Test func changesDuringTheCountInCountAgain() {
+        metronome.countIn = .oneBar
+        let engine = makeEngine()
+        engine.load(voices: [voice("4/4", [[4], [4]], id: "a"), voice("4/4", [[4], [4]], id: "b")])
+        engine.play()
+        defer { engine.stop() }
+        engine.tempo = 120
+        #expect(engine.playbackAnchorOffset == -2)
+        engine.setVoiceMuted(id: "b", muted: true)
+        #expect(engine.playbackAnchorOffset == -2)
+        for _ in 0..<3 { // the whole tune, one part, off
+            engine.cycleLoopMode()
+            #expect(engine.playbackAnchorOffset == -2)
+        }
+    }
+
+    @Test func changesAfterTheCountInDoNot() async throws {
+        metronome.countIn = .oneBar
+        let engine = makeEngine()
+        var short = segment("2/4", Array(repeating: [2], count: 40))
+        short.tempo = 1200 // a tenth of a second to the bar
+        engine.load(segments: [short])
+        engine.play()
+        defer { engine.stop() }
+        try await Task.sleep(for: .milliseconds(300))
+        engine.tempo = 600
+        #expect(engine.playbackAnchorOffset > 0)
+    }
+
+    @Test func everyVoiceMutedStillPlaysTheClick() {
+        let engine = makeEngine()
+        engine.load(voices: [voice("2/4", [[2], [2]], id: "a"), voice("2/4", [[2], [2]], id: "b")])
+        engine.setVoiceMuted(id: "a", muted: true)
+        engine.setVoiceMuted(id: "b", muted: true)
+        engine.isMetronomeOn = true
+        engine.play()
+        #expect(engine.state == .playing)
+        engine.pause()
+        engine.play()
+        #expect(engine.state == .playing)
+        engine.stop()
+    }
 }

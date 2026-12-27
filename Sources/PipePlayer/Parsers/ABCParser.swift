@@ -181,7 +181,7 @@ enum ABCParser {
                     measure.stretch = stretch
                     measure.notes = measure.notes.map { note in
                         var note = note
-                        note.duration *= stretch
+                        note.stretch(by: stretch)
                         return note
                     }
                     return measure
@@ -333,7 +333,7 @@ enum ABCParser {
                 var group: [NoteEvent] = []
                 while i < chars.count && chars[i] != "}" {
                     if let p = pitch(for: chars[i]) {
-                        group.append(NoteEvent(pitch: p, duration: 0.0625, embellishment: nil))
+                        group.append(NoteEvent(pitch: p, duration: 0.0625, embellishment: nil, writtenDuration: 0))
                     }
                     i += 1
                 }
@@ -440,6 +440,7 @@ enum ABCParser {
                     // borrowing for BWW/BMW's named-token embellishments.
                     let totalGraceDuration = pendingGraceNotes.reduce(0.0) { $0 + $1.duration }
                     let borrowed = min(totalGraceDuration, note.duration * 0.5)
+                    note.writtenDuration = note.duration
                     note.duration -= borrowed
                     for g in pendingGraceNotes { tokens.append(.note(g)) }
                     pendingGraceNotes.removeAll()

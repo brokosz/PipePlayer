@@ -769,7 +769,7 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
             // be orphaned (its matching note-off was on the now-invalidated
             // old schedule and will never fire).
             silenceAllNotes()
-            startScheduler(from: currentTime)
+            startScheduler(from: currentTime, isCountedIn: isCountingIn)
         }
     }
 
@@ -838,14 +838,15 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
         guard state == .playing else { return }
         scheduler.stop()
         silenceAllNotes()
-        startScheduler(from: currentTime)
+        startScheduler(from: currentTime, isCountedIn: isCountingIn)
         if isDroneEnabled { startDrone() }
     }
 
     // MARK: - Transport
 
     func play() {
-        guard !events.isEmpty else { return }
+        // Not `events`: with every voice muted there's still the metronome.
+        guard duration > 0 else { return }
         if let range = loopRange, !range.contains(currentTime) {
             currentTime = range.lowerBound
         }
@@ -854,12 +855,7 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
         PlaybackCoordinator.shared.willStartPlaying(self)
         state = .playing
         // From the very top only; a part loop has no lead-in or count-in.
-        let isFromTheTop = currentTime == 0 && loopRange == nil
-        startScheduler(
-            from: currentTime,
-            leadIn: isFromTheTop && isLeadInEnabled ? leadInDuration : 0,
-            countIn: isFromTheTop ? countInDuration : 0
-        )
+        startScheduler(from: currentTime, isCountedIn: currentTime == 0 && loopRange == nil)
         startUITicking()
         if isDroneEnabled { startDrone() }
     }
@@ -906,10 +902,20 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
         loopRange ?? (loopMode == .tune && duration > 0 ? 0..<duration : nil)
     }
 
-    /// `leadIn` seconds of E and `countIn` seconds of clicks are played
-    /// first, both ending at time 0 (the scheduler is happy to start at a
+    /// True while a lead-in or count-in is playing. A change made then, to
+    /// the tempo say, starts it again: carrying on from `currentTime` would
+    /// cut it off and drop the player straight into the tune.
+    private var isCountingIn: Bool {
+        guard state == .playing, let anchor = playbackAnchorWallClock else { return false }
+        return playbackAnchorOffset + Date().timeIntervalSince(anchor) < 0
+    }
+
+    /// `isCountedIn` plays the lead-in's E and the count-in first, whichever
+    /// are on, both ending at time 0 (the scheduler is happy to start at a
     /// negative time).
-    private func startScheduler(from requestedTime: TimeInterval, leadIn: TimeInterval = 0, countIn: TimeInterval = 0) {
+    private func startScheduler(from requestedTime: TimeInterval, isCountedIn: Bool = false) {
+        let leadIn = isCountedIn && isLeadInEnabled ? leadInDuration : 0
+        let countIn = isCountedIn ? countInDuration : 0
         let loop = schedulerLoop
         var time = requestedTime
         if let loop, !loop.contains(time) {

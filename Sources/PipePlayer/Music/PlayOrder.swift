@@ -44,6 +44,12 @@ enum PlayOrder {
         note.duration * (note.isDotted ? 1.5 : 1.0)
     }
 
+    /// A note's length on the page, in beats: nothing for a grace note, and
+    /// for the note it decorates, all of it.
+    static func writtenBeats(of note: NoteEvent) -> Double {
+        note.writtenDuration ?? beats(of: note)
+    }
+
     static func beats(of measures: [Measure]) -> Double {
         measures.reduce(0) { total, measure in
             measure.notes.reduce(total) { $0 + beats(of: $1) }

@@ -90,6 +90,15 @@ struct NoteEvent: Equatable, Codable {
     var isTiedToNext: Bool = false
     /// True for a full bar of rest (BWW rests / ABC "z").
     var isRest: Bool = false
+    /// The length on the page, when `duration` isn't it. ABC and MusicXML
+    /// write grace notes out as notes: those have no written length, and the
+    /// note they decorate has all of its own, however much they borrowed.
+    var writtenDuration: Double? = nil
+
+    mutating func stretch(by factor: Double) {
+        duration *= factor
+        writtenDuration = writtenDuration.map { $0 * factor }
+    }
 }
 
 struct Measure: Equatable, Codable {
