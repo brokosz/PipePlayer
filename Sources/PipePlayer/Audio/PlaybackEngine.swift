@@ -895,6 +895,24 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
         }
     }
 
+    func togglePlayPause() {
+        if state == .playing { pause() } else { play() }
+    }
+
+    /// The same as clicking the next part; nothing after the last.
+    func seekToNextPart() {
+        guard let part = partIndex(at: currentTime), partTimeline.indices.contains(part + 1) else { return }
+        seek(to: partTimeline[part + 1].start)
+    }
+
+    /// Back to the start of this part, or, when it's only just begun, to the
+    /// one before: a second press while playing has to get further back.
+    func seekToPreviousPart() {
+        guard let part = partIndex(at: currentTime) else { return }
+        let hasJustBegun = currentTime - partTimeline[part].start < 2
+        seek(to: partTimeline[hasJustBegun ? max(0, part - 1) : part].start)
+    }
+
     /// What the scheduler wraps in: the looped part or tune, or everything.
     /// `loopRange` is only the first of those, since looping everything isn't
     /// a range you can be outside of, and still starts with a lead-in.

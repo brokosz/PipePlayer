@@ -41,11 +41,12 @@ struct TransportControlsView: View {
             }
             .glassButton(otherwise: .bordered)
 
-            Button(action: togglePlayPause) {
+            Button(action: engine.togglePlayPause) {
                 Image(systemName: engine.state == .playing ? "pause.fill" : "play.fill")
                     .font(.title2)
             }
             .glassButton(prominent: true, otherwise: .borderedProminent)
+            .help("Play or pause (Space)")
 
             // Like Music's repeat / repeat-one: each tap moves on
             // (off → tune → part → off; a set adds "this tune" before part).
@@ -186,7 +187,14 @@ struct TransportControlsView: View {
                         .multilineTextAlignment(.trailing)
                         .textFieldStyle(.roundedBorder)
                         .focused($isTempoFieldFocused)
-                        .onSubmit { commitTempoDraft() }
+                        .onSubmit {
+                            commitTempoDraft()
+                            // So Space plays again, rather than typing here.
+                            // Through the window: `isTempoFieldFocused = false`
+                            // here leaves the cursor where it is.
+                            let window = OpenTabs.shared.all.first { $0.engine === engine }?.window
+                            DispatchQueue.main.async { window?.makeFirstResponder(nil) }
+                        }
                     Stepper("", value: tempoBinding, in: Self.tempoRange)
                         .labelsHidden()
                     Text("BPM")
@@ -347,14 +355,6 @@ struct TransportControlsView: View {
             }
             .font(.caption)
             .foregroundStyle(.secondary)
-        }
-    }
-
-    private func togglePlayPause() {
-        if engine.state == .playing {
-            engine.pause()
-        } else {
-            engine.play()
         }
     }
 

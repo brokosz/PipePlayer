@@ -157,6 +157,10 @@ private struct CloseTuneMenuCommand: View {
 /// the Dock icon). SwiftUI's own routing of these raced tab restoration on
 /// launch and, with every window closed, delivered them to no window at all.
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        MainActor.assumeIsolated { TransportKeys.install() }
+    }
+
     func application(_ application: NSApplication, open urls: [URL]) {
         MainActor.assumeIsolated { ExternalOpens.receive(urls) }
     }
