@@ -27,18 +27,22 @@ final class PlaybackScheduler: @unchecked Sendable {
     /// - Parameter loop: when set, play to the range's end and carry on
     ///   from its start, forever (until `stop`), with no gap at the seam:
     ///   each pass is timed from the same anchor, so the wrap costs nothing.
+    /// - Parameter leadIn: played once, ahead of `events` or the loop's first
+    ///   pass; `startTime` is then before them both.
     func start(
         events: [ScheduledMIDIEvent],
+        leadIn: [ScheduledMIDIEvent] = [],
         from startTime: TimeInterval,
         loop: Range<TimeInterval>? = nil,
         onNoteOn: @escaping @Sendable (UInt8, UInt8, UInt8) -> Void, // note, velocity, channel
         onNoteOff: @escaping @Sendable (UInt8, UInt8) -> Void, // note, channel
+        onClick: @escaping @Sendable (Click) -> Void = { _ in },
         onFinished: @escaping @Sendable () -> Void
     ) {
         stop()
         let slice = loop.map { Self.loopSlice(events, $0) } ?? []
         let isLooping = (loop.map { !$0.isEmpty } ?? false) && !slice.isEmpty
-        let pending = isLooping ? [] : events.filter { $0.time >= startTime }
+        let pending = isLooping ? [] : (leadIn + events).filter { $0.time >= startTime }
         guard isLooping || !pending.isEmpty else {
             onFinished()
             return
@@ -71,6 +75,8 @@ final class PlaybackScheduler: @unchecked Sendable {
                     case .noteOff:
                         onNoteOff(event.note, event.channel)
                         sounding.remove([event.note, event.channel])
+                    case .click(let click):
+                        onClick(click)
                     }
                     index += 1
                 }
@@ -80,7 +86,7 @@ final class PlaybackScheduler: @unchecked Sendable {
             var sounding: Set<[UInt8]> = []
             if let loop, isLooping {
                 var pass = 0
-                while play(Self.loopPass(pass, slice: slice, from: startTime, loop: loop), sounding: &sounding) {
+                while play(Self.loopPass(pass, slice: slice, leadIn: leadIn, from: startTime, loop: loop), sounding: &sounding) {
                     // Hold until the seam itself — the pass's last event can
                     // come well before it — then turn off anything still on
                     // (a tie running past the part's end), which would
@@ -135,16 +141,18 @@ final class PlaybackScheduler: @unchecked Sendable {
     }
 
     /// One time round the loop, timed from the moment playback started.
-    /// Pass 0 begins at `startTime` (possibly mid-loop); every later pass
-    /// is the whole slice, following on with no gap.
+    /// Pass 0 begins at `startTime` (possibly mid-loop, or ahead of it with
+    /// `leadIn` to play first); every later pass is the whole slice,
+    /// following on with no gap.
     static func loopPass(
         _ pass: Int,
         slice: [ScheduledMIDIEvent],
+        leadIn: [ScheduledMIDIEvent] = [],
         from startTime: TimeInterval,
         loop: Range<TimeInterval>
     ) -> [(elapsed: TimeInterval, event: ScheduledMIDIEvent)] {
         if pass == 0 {
-            return slice.filter { $0.time >= startTime - edgeTolerance }.map { (max(0, $0.time - startTime), $0) }
+            return (leadIn + slice).filter { $0.time >= startTime - edgeTolerance }.map { (max(0, $0.time - startTime), $0) }
         }
         let length = loop.upperBound - loop.lowerBound
         let passStart = (loop.upperBound - startTime) + Double(pass - 1) * length

@@ -66,4 +66,54 @@ struct PlaybackSchedulerLoopTests {
         #expect(PlaybackScheduler.loopPassEnd(0, from: 1, loop: 0..<4) == 3)
         #expect(PlaybackScheduler.loopPassEnd(1, from: 1, loop: 0..<4) == 7)
     }
+
+    // MARK: - Clicks
+
+    private func click(_ t: TimeInterval) -> ScheduledMIDIEvent {
+        ScheduledMIDIEvent(click: TimedClick(time: t, click: Click(beat: 1, meter: .assumed, place: .beat)))
+    }
+
+    /// The downbeat on the seam belongs to the next time round: one click
+    /// there, not none or two, whichever way the last bits fall.
+    @Test func oneClickAtTheSeam() {
+        for error in [-1e-12, 0, 1e-12] {
+            let clicks = (0...4).map { click(Double($0) + error) }
+            let slice = PlaybackScheduler.loopSlice(clicks, 0..<4)
+            #expect(slice == Array(clicks.prefix(4)))
+        }
+    }
+
+    @Test func leadInPlaysBeforeTheFirstPassOnly() {
+        let slice = PlaybackScheduler.loopSlice((0..<4).map { click(Double($0)) }, 0..<4)
+        let leadIn = [click(-2), click(-1)]
+        let first = PlaybackScheduler.loopPass(0, slice: slice, leadIn: leadIn, from: -2, loop: 0..<4)
+        let second = PlaybackScheduler.loopPass(1, slice: slice, leadIn: leadIn, from: -2, loop: 0..<4)
+        #expect(first.map(\.elapsed) == [0, 1, 2, 3, 4, 5])
+        #expect(second.map(\.elapsed) == [6, 7, 8, 9])
+        #expect(PlaybackScheduler.loopPassEnd(0, from: -2, loop: 0..<4) == 6)
+    }
+
+    private final class Log: @unchecked Sendable {
+        private let lock = NSLock()
+        private var entries: [String] = []
+        func add(_ entry: String) { lock.withLock { entries.append(entry) } }
+        var all: [String] { lock.withLock { entries } }
+    }
+
+    @Test func clicksGoToTheirOwnCallback() async throws {
+        let scheduler = PlaybackScheduler()
+        let log = Log()
+        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+            scheduler.start(
+                events: [on(0), click(0.01), off(0.02)],
+                leadIn: [click(-0.01)],
+                from: -0.01,
+                onNoteOn: { _, _, _ in log.add("on") },
+                onNoteOff: { _, _ in log.add("off") },
+                onClick: { _ in log.add("click") },
+                onFinished: { done.resume() }
+            )
+        }
+        #expect(log.all == ["click", "on", "click", "off"])
+    }
 }

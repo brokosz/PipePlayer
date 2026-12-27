@@ -1251,6 +1251,8 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
                     instrument.startNote(event.note, withVelocity: event.velocity, onChannel: event.channel)
                 case .noteOff:
                     instrument.stopNote(event.note, onChannel: event.channel)
+                case .click:
+                    break // never exported
                 }
                 eventIndex += 1
             }

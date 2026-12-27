@@ -1,9 +1,10 @@
 import Foundation
 
 /// A single scheduled MIDI note on/off, with an absolute offset in seconds
-/// from the start of the tune.
+/// from the start of the tune — or a metronome click, which shares the
+/// notes' clock but never goes to an instrument or MIDI Out.
 struct ScheduledMIDIEvent: Equatable {
-    enum Kind: Equatable { case noteOn, noteOff }
+    enum Kind: Equatable { case noteOn, noteOff, click(Click) }
     var time: TimeInterval
     var kind: Kind
     var note: UInt8
@@ -15,6 +16,12 @@ struct ScheduledMIDIEvent: Equatable {
     /// once are independent MIDI events — one voice's note-off can never
     /// suppress or inherit another's velocity for a shared pitch.
     var channel: UInt8 = 0
+}
+
+extension ScheduledMIDIEvent {
+    init(click: TimedClick) {
+        self.init(time: click.time, kind: .click(click.click), note: 0, velocity: 0)
+    }
 }
 
 /// Walks a `Tune` in play order (`PlayOrder`: repeats unrolled, first/second
