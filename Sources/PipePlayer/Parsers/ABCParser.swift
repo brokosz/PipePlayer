@@ -17,7 +17,9 @@ enum ABCParserError: Error, LocalizedError {
 /// A, B, and lowercase c,d,e,f,g,a are C, D, E, F, High G, High A. Pipe
 /// chanter tunes have no real accidentals (the scale is fixed), so accidental
 /// marks and octave-shift commas/apostrophes are tolerated but ignored rather
-/// than treated as pitch changes outside the nine-note chanter range.
+/// than treated as pitch changes outside the nine-note chanter range. Notes
+/// below Low G (uppercase C-F) or above High A (lowercase b), as in session
+/// tunes, play in the chanter's octave.
 enum ABCParser {
 
     /// A file can hold one tune or a whole set — several `X:` tunes back to
@@ -303,6 +305,13 @@ enum ABCParser {
             case "f": return .f
             case "g": return .highG
             case "a": return .highA
+            // Off the chanter: the same note in its octave, as MusicXML
+            // import does. Dropping it would lose its time as well.
+            case "C": return .c
+            case "D": return .d
+            case "E": return .e
+            case "F": return .f
+            case "b": return .b
             default: return nil
             }
         }
@@ -320,6 +329,18 @@ enum ABCParser {
             }
             if ch == "\\" {
                 i += 1
+                continue
+            }
+            // Chord names and labels ("Em", "dbr") and decorations
+            // (!fermata!) are spelled with note letters but aren't notes. A
+            // mark never closed is skipped alone: older files end a line
+            // with a lone "!".
+            if ch == "\"" || ch == "!" {
+                let rest = chars[(i + 1)...].prefix {
+                    $0 != ch && !$0.isNewline && (ch == "\"" || !($0.isWhitespace || $0 == "|"))
+                }
+                let isClosed = rest.endIndex < chars.count && chars[rest.endIndex] == ch
+                i = isClosed ? rest.endIndex + 1 : i + 1
                 continue
             }
             // Accidentals — ignored (fixed chanter scale), just skip.
