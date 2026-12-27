@@ -66,4 +66,112 @@ struct PlaybackSchedulerLoopTests {
         #expect(PlaybackScheduler.loopPassEnd(0, from: 1, loop: 0..<4) == 3)
         #expect(PlaybackScheduler.loopPassEnd(1, from: 1, loop: 0..<4) == 7)
     }
+
+    // MARK: - Clicks
+
+    private func click(_ t: TimeInterval) -> ScheduledMIDIEvent {
+        ScheduledMIDIEvent(click: TimedClick(time: t, click: Click(beat: 1, meter: .assumed, place: .beat)))
+    }
+
+    /// The downbeat on the seam belongs to the next time round: one click
+    /// there, not none or two, whichever way the last bits fall.
+    @Test func oneClickAtTheSeam() {
+        for error in [-1e-12, 0, 1e-12] {
+            let clicks = (0...4).map { click(Double($0) + error) }
+            let slice = PlaybackScheduler.loopSlice(clicks, 0..<4)
+            #expect(slice == Array(clicks.prefix(4)))
+        }
+    }
+
+    @Test func leadInPlaysBeforeTheFirstPassOnly() {
+        let slice = PlaybackScheduler.loopSlice((0..<4).map { click(Double($0)) }, 0..<4)
+        let leadIn = [click(-2), click(-1)]
+        let first = PlaybackScheduler.loopPass(0, slice: slice, leadIn: leadIn, from: -2, loop: 0..<4)
+        let second = PlaybackScheduler.loopPass(1, slice: slice, leadIn: leadIn, from: -2, loop: 0..<4)
+        #expect(first.map(\.elapsed) == [0, 1, 2, 3, 4, 5])
+        #expect(second.map(\.elapsed) == [6, 7, 8, 9])
+        #expect(PlaybackScheduler.loopPassEnd(0, from: -2, loop: 0..<4) == 6)
+    }
+
+    private final class Log: @unchecked Sendable {
+        private let lock = NSLock()
+        private var entries: [String] = []
+        func add(_ entry: String) { lock.withLock { entries.append(entry) } }
+        var all: [String] { lock.withLock { entries } }
+    }
+
+    @Test func clicksGoToTheirOwnCallback() async throws {
+        let scheduler = PlaybackScheduler()
+        let log = Log()
+        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+            scheduler.start(
+                events: [on(0), click(0.01), off(0.02)],
+                leadIn: [click(-0.01)],
+                from: -0.01,
+                onNoteOn: { _, _, _ in log.add("on") },
+                onNoteOff: { _, _ in log.add("off") },
+                onClick: { _ in log.add("click") },
+                onFinished: { done.resume() }
+            )
+        }
+        #expect(log.all == ["click", "on", "click", "off"])
+    }
+
+    // MARK: - Starting partway, and falling behind
+
+    private final class TimeLog: @unchecked Sendable {
+        private let lock = NSLock()
+        private var times: [Date] = []
+        func add() { lock.withLock { times.append(Date()) } }
+        var all: [Date] { lock.withLock { times } }
+    }
+
+    /// A part's start and its first note are summed separately, and can
+    /// differ in the last bits (one part in three, in real files).
+    @Test func startingAtAPartKeepsItsFirstNoteAndClick() async throws {
+        let scheduler = PlaybackScheduler(), notes = TimeLog(), clicks = TimeLog()
+        scheduler.start(events: [on(0), on(1 - 1e-12), click(1 - 1e-12), off(1.05)], from: 1,
+                        onNoteOn: { _, _, _ in notes.add() }, onNoteOff: { _, _ in },
+                        onClick: { _ in clicks.add() }, onFinished: {})
+        try await Task.sleep(for: .milliseconds(150))
+        scheduler.stop()
+        #expect(notes.all.count == 1)
+        #expect(clicks.all.count == 1)
+    }
+
+    /// A Mac that sleeps mid-loop must not wake to every pass it missed.
+    @Test func aStallIsSkippedNotCaughtUpOn() async throws {
+        let scheduler = PlaybackScheduler(), notes = TimeLog()
+        let events = (0..<4).flatMap { [on(Double($0) * 0.05), off(Double($0) * 0.05 + 0.04)] }
+        scheduler.start(events: events, from: 0, loop: 0..<0.2, onNoteOn: { _, _, _ in
+            let isFirst = notes.all.isEmpty
+            notes.add()
+            if isFirst { Thread.sleep(forTimeInterval: 2) }
+        }, onNoteOff: { _, _ in }, onFinished: {})
+        try await Task.sleep(for: .milliseconds(2600))
+        scheduler.stop()
+        let first = try #require(notes.all.first)
+        let after = notes.all.dropFirst().filter { $0.timeIntervalSince(first) < 2.1 }
+        // Two or three are due in that tenth of a second; what's just missed
+        // may add a few. The 40 from the stall may not.
+        #expect(after.count < 16)
+        #expect(notes.all.count > 6) // and it carries on
+    }
+
+    /// Whoever calls `stop` may be about to let go of everything the
+    /// callbacks use. An engine whose last owner was a click still sounding
+    /// was torn down on the scheduler's thread, which could crash CoreAudio.
+    @Test func stopWaitsForWhatIsSounding() async throws {
+        let scheduler = PlaybackScheduler(), started = TimeLog(), finished = TimeLog()
+        scheduler.start(events: [click(0), click(0.02)], from: 0, onNoteOn: { _, _, _ in }, onNoteOff: { _, _ in }, onClick: { _ in
+            started.add()
+            Thread.sleep(forTimeInterval: 0.2)
+            finished.add()
+        }, onFinished: {})
+        while started.all.isEmpty { try await Task.sleep(for: .milliseconds(1)) }
+        scheduler.stop()
+        #expect(finished.all.count == 1)
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(started.all.count == 1) // and nothing after it
+    }
 }

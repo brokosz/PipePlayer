@@ -25,6 +25,8 @@ a transcription for mistakes, or send someone a recording.
 - One tab per tune. Starting playback in one tab stops the others
 - Play, pause, seek, tempo, volume, and an optional drone
 - Loop the whole tune or a single part, for drilling it or playing along
+- A metronome that follows the tune: its meter, tempo, pickups and sets,
+  with subdivisions, accents and a one- or two-bar count-in
 - MusicXML harmony arrangements play all parts together, with a mute
   checkbox per part
 - Exports to WAV, AAC, or MP4 using your current instrument and settings
@@ -105,6 +107,11 @@ by [IowaSpaceWizard](https://freesound.org/people/IowaSpaceWizard/) on
 Freesound, released under
 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). CC0 doesn't
 require credit; it's given anyway. Thank you.
+
+The metronome's click is
+[MPC Metronome click](https://freesound.org/people/trader_one/sounds/684106/)
+by [trader_one](https://freesound.org/people/trader_one/) on Freesound, also
+CC0 1.0.
 
 ## License
 

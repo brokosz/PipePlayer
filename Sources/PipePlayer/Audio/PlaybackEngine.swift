@@ -27,6 +27,15 @@ private struct UncheckedSendableBox<T>: @unchecked Sendable {
     init(_ value: T) { self.value = value }
 }
 
+/// A value shared between the main thread and the scheduler's.
+private final class Locked<Value: Sendable>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var storage: Value
+    init(_ value: Value) { storage = value }
+    var value: Value { lock.withLock { storage } }
+    func update(_ change: (inout Value) -> Void) { lock.withLock { change(&storage) } }
+}
+
 /// One tune as loaded for playback: its voices and the tempo it plays at.
 /// A set is several of these, back to back.
 struct PlaybackSegment: Equatable {
@@ -135,9 +144,11 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
     /// Applied at the main mixer, so it reaches a hosted plugin and
     /// export as well as the built-in sampler.
     @Published var volume: Float = 0.8 {
-        didSet { engine.mainMixerNode.outputVolume = volume }
+        didSet { instrumentMixer.outputVolume = volume }
     }
-    var outputVolume: Float { engine.mainMixerNode.outputVolume }
+    var outputVolume: Float { instrumentMixer.outputVolume }
+    /// Everything together, the metronome included: always full.
+    var masterVolume: Float { engine.mainMixerNode.outputVolume }
     @Published private(set) var loopMode: LoopMode = .off
     /// The parts being looped in `.part` mode, as positions in
     /// `partTimeline` — usually one; shift-clicking a part stretches it to
@@ -209,20 +220,31 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
     /// tune's pickup already fills two beats.
     var leadInDuration: TimeInterval {
         guard let first = segments.first, let tune = first.voices.first?.tune else { return 0 }
-        return Self.leadInDuration(for: tune, tempo: first.tempo, beatInQuarters: first.displayTempoScaleFactor)
+        return Self.leadInDuration(for: tune, tempo: first.tempo)
+    }
+
+    /// The metronome, for this tab. What it clicks is app-wide
+    /// (`MetronomeSettings`).
+    @Published var isMetronomeOn = false {
+        didSet { metronomeState.update { $0.isOn = isMetronomeOn } }
+    }
+
+    /// How long the count-in lasts at the current tempo: its bars, the last
+    /// one shortened by any pickup. Heard whether or not the metronome is on.
+    var countInDuration: TimeInterval {
+        guard countIn != .off, let first = segments.first, let tune = first.voices.first?.tune else { return 0 }
+        let quarters = Double(countIn.rawValue) * ClickGrid.firstMeter(of: tune).barLength - ClickGrid.pickup(of: tune)
+        return max(0, quarters) * 60 / max(first.tempo, 1)
     }
 
     /// Two of the tune's beats (a dotted quarter in 6/8, a quarter in 2/4),
-    /// less the first bar when it's a pickup — shorter than a full bar.
-    /// `tempo` is in quarter notes per minute, as the events are built.
-    static func leadInDuration(for tune: Tune, tempo: Double, beatInQuarters: Double) -> TimeInterval {
-        var pickup = 0.0
-        if let first = tune.parts.first?.measures.first, let bar = BWWParser.barBeats(tune.timeSignature) {
-            let length = PlayOrder.beats(of: [first])
-            if length > 0, length < bar - 1e-6 { pickup = length }
-        }
-        let quarters = max(0, 2 * beatInQuarters - pickup)
-        return quarters * 60 / max(tempo, 1)
+    /// less the first bar when it's a pickup — shorter than a full bar. The
+    /// beat is the meter's, like the metronome's, whatever note the file
+    /// states its tempo in. `tempo` is in quarter notes per minute, as the
+    /// events are built.
+    static func leadInDuration(for tune: Tune, tempo: Double) -> TimeInterval {
+        let quarters = 2 * ClickGrid.firstMeter(of: tune).beatLength - ClickGrid.pickup(of: tune)
+        return max(0, quarters) * 60 / max(tempo, 1)
     }
 
     /// The lead-in's E, timed to end as the tune starts at 0. It lets
@@ -246,17 +268,39 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
     private let engine = AVAudioEngine()
     private let sampler: AVAudioUnitSampler
     private var hostedInstrument: AVAudioUnitMIDIInstrument?
+    /// The instrument goes through its own mixer, so the volume slider turns
+    /// down the tune and leaves the metronome where it is.
+    private let instrumentMixer = AVAudioMixerNode()
+    let clickPlayer: ClickPlayer
     private let midiOutput = MIDIOutputManager()
     private let scheduler = PlaybackScheduler()
 
     private(set) var events: [ScheduledMIDIEvent] = []
+    /// Everywhere the metronome could click, across everything loaded.
+    /// Kept apart from `events`, which is what's exported and sent to MIDI.
+    private(set) var clicks: [TimedClick] = []
+    private var meterSpans: [MeterSpan] = []
+
+    /// The time signature at the playhead; nil when the file states none.
+    var currentMeter: Meter? {
+        meterSpans.last { $0.start <= currentTime + PlaybackScheduler.edgeTolerance }?.meter
+    }
+
+    /// What the scheduler's thread needs to know to play a click. Read as
+    /// each one comes up, so a change is heard at once and the notes carry on.
+    private struct MetronomeState {
+        var isOn = false
+        var pattern = ClickPattern()
+    }
+    private let metronomeState = Locked(MetronomeState())
+    private var countIn = CountIn.off
     private var uiTickTimer: Timer?
     private var playbackAnchorWallClock: Date?
     /// Where playback started from — negative during a lead-in.
     private(set) var playbackAnchorOffset: TimeInterval = 0
     /// The range the running scheduler is wrapping in, if any — the UI
     /// clock has to wrap the same way.
-    private var activeLoop: Range<TimeInterval>?
+    private(set) var activeLoop: Range<TimeInterval>?
     private var exportCancelRequested = false
     private lazy var dlsSoundBankPath: String? = {
         let candidatePaths = [
@@ -301,11 +345,18 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
     private(set) var eventRebuilds = 0
 
     @MainActor
-    init(settings: SoundSettings = .shared, sampler: AVAudioUnitSampler = AVAudioUnitSampler()) {
+    init(
+        settings: SoundSettings = .shared,
+        metronome: MetronomeSettings = .shared,
+        sampler: AVAudioUnitSampler = AVAudioUnitSampler()
+    ) {
         self.settings = settings
         self.sampler = sampler
         engine.attach(sampler)
-        engine.connect(sampler, to: engine.mainMixerNode, format: nil)
+        engine.attach(instrumentMixer)
+        engine.connect(instrumentMixer, to: engine.mainMixerNode, format: nil)
+        engine.connect(sampler, to: instrumentMixer, format: nil)
+        clickPlayer = ClickPlayer(engine: engine)
         do {
             try engine.start()
         } catch {
@@ -315,6 +366,16 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
         volume = Float(settings.volume)
         droneVelocity = Self.velocity(atLevel: settings.droneLevel)
         harmonyLevel = settings.harmonyLevel
+
+        // These fire on subscribe, so they set the initial values too.
+        metronome.$pattern.sink { [weak self] pattern in self?.metronomeState.update { $0.pattern = pattern } }
+            .store(in: &settingsObservations)
+        metronome.$countIn.sink { [weak self] in self?.countIn = $0 }
+            .store(in: &settingsObservations)
+        metronome.$voice.sink { [weak self] in self?.clickPlayer.voice = $0 }
+            .store(in: &settingsObservations)
+        metronome.$volume.sink { [weak self] in self?.clickPlayer.volume = Float($0) }
+            .store(in: &settingsObservations)
 
         // Each publisher fires on subscribe too; dropFirst leaves the
         // initial values to the lines above.
@@ -472,13 +533,15 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
         // restart from the playhead afterwards.
         scheduler.stop()
         silenceAllNotes()
+        clickPlayer.suspend()
+        defer { clickPlayer.resume() }
         engine.pause()
         if let old = hostedInstrument {
             engine.disconnectNodeOutput(old)
             engine.detach(old)
         }
         engine.attach(avAudioUnit)
-        engine.connect(avAudioUnit, to: engine.mainMixerNode, format: nil)
+        engine.connect(avAudioUnit, to: instrumentMixer, format: nil)
         hostedInstrument = avAudioUnit as? AVAudioUnitMIDIInstrument
         hostedComponent = component
         do {
@@ -492,6 +555,8 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
         guard let old = hostedInstrument else { return }
         scheduler.stop()
         silenceAllNotes()
+        clickPlayer.suspend()
+        defer { clickPlayer.resume() }
         engine.pause()
         engine.disconnectNodeOutput(old)
         engine.detach(old)
@@ -647,6 +712,8 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
         var starts: [TimeInterval] = []
         var ends: [TimeInterval] = []
         var timeline: [PlayOrder.PartTiming] = []
+        var allClicks: [TimedClick] = []
+        var spans: [MeterSpan] = []
         var cursor: TimeInterval = 0
         var end: TimeInterval = 0
         for (segmentIndex, segment) in segments.enumerated() {
@@ -654,9 +721,17 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
             // Timed from exactly what MIDIEventBuilder plays (pointing and
             // grace notes applied), so seams and the bar line up with audio.
             let melodyTimeline = segment.voices.first.map {
-                PlayOrder.timeline(of: EmbellishmentExpander.expand(tune: PerformanceStyle.apply(to: $0.tune)), tempo: segment.tempo)
+                PlayOrder.timeline(of: PlayOrder.performed($0.tune).played, tempo: segment.tempo)
             } ?? []
             timeline += melodyTimeline.map { $0.offset(by: cursor, tuneIndex: segmentIndex) }
+            if let melody = segment.voices.first?.tune {
+                allClicks += ClickGrid.clicks(for: melody, tempo: segment.tempo).map {
+                    TimedClick(time: $0.time + cursor, click: $0.click)
+                }
+                for span in ClickGrid.meterSpans(for: melody, tempo: segment.tempo) where spans.isEmpty || spans.last?.meter != span.meter {
+                    spans.append(MeterSpan(start: span.start + cursor, meter: span.meter))
+                }
+            }
             var longestVoice: TimeInterval = 0
             for (index, voice) in segment.voices.enumerated() {
                 let rawEvents = MIDIEventBuilder.buildEvents(for: voice.tune, tempoOverride: segment.tempo)
@@ -680,6 +755,8 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
         segmentStarts = starts
         segmentEnds = ends
         partTimeline = timeline
+        clicks = allClicks
+        meterSpans = spans
         duration = max(end, cursor)
         events = allEvents.sorted { $0.time < $1.time }
         if !preservingPosition {
@@ -692,7 +769,7 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
             // be orphaned (its matching note-off was on the now-invalidated
             // old schedule and will never fire).
             silenceAllNotes()
-            startScheduler(from: currentTime)
+            startScheduler(from: currentTime, isCountedIn: isCountingIn)
         }
     }
 
@@ -761,18 +838,15 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
         guard state == .playing else { return }
         scheduler.stop()
         silenceAllNotes()
-        startScheduler(from: currentTime)
+        startScheduler(from: currentTime, isCountedIn: isCountingIn)
         if isDroneEnabled { startDrone() }
     }
 
     // MARK: - Transport
 
     func play() {
-        play(withLeadIn: true)
-    }
-
-    private func play(withLeadIn: Bool) {
-        guard !events.isEmpty else { return }
+        // Not `events`: with every voice muted there's still the metronome.
+        guard duration > 0 else { return }
         if let range = loopRange, !range.contains(currentTime) {
             currentTime = range.lowerBound
         }
@@ -780,9 +854,8 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
         // tune should ever be audibly playing across the whole app.
         PlaybackCoordinator.shared.willStartPlaying(self)
         state = .playing
-        // From the very top only; a part loop has no lead-in.
-        let leadIn = withLeadIn && isLeadInEnabled && currentTime == 0 && loopRange == nil ? leadInDuration : 0
-        startScheduler(from: currentTime, leadIn: leadIn)
+        // From the very top only; a part loop has no lead-in or count-in.
+        startScheduler(from: currentTime, isCountedIn: currentTime == 0 && loopRange == nil)
         startUITicking()
         if isDroneEnabled { startDrone() }
     }
@@ -822,29 +895,54 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
         }
     }
 
-    /// `leadIn` seconds of E are played first, before time 0 (the
-    /// scheduler is happy to start at a negative time).
-    private func startScheduler(from requestedTime: TimeInterval, leadIn: TimeInterval = 0) {
-        let loop = loopRange
+    /// What the scheduler wraps in: the looped part or tune, or everything.
+    /// `loopRange` is only the first of those, since looping everything isn't
+    /// a range you can be outside of, and still starts with a lead-in.
+    private var schedulerLoop: Range<TimeInterval>? {
+        loopRange ?? (loopMode == .tune && duration > 0 ? 0..<duration : nil)
+    }
+
+    /// True while a lead-in or count-in is playing. A change made then, to
+    /// the tempo say, starts it again: carrying on from `currentTime` would
+    /// cut it off and drop the player straight into the tune.
+    private var isCountingIn: Bool {
+        guard state == .playing, let anchor = playbackAnchorWallClock else { return false }
+        return playbackAnchorOffset + Date().timeIntervalSince(anchor) < 0
+    }
+
+    /// `isCountedIn` plays the lead-in's E and the count-in first, whichever
+    /// are on, both ending at time 0 (the scheduler is happy to start at a
+    /// negative time).
+    private func startScheduler(from requestedTime: TimeInterval, isCountedIn: Bool = false) {
+        let leadIn = isCountedIn && isLeadInEnabled ? leadInDuration : 0
+        let countIn = isCountedIn ? countInDuration : 0
+        let loop = schedulerLoop
         var time = requestedTime
         if let loop, !loop.contains(time) {
             time = loop.lowerBound
             currentTime = time
         }
-        var scheduled = events
-        if leadIn > 0, loop == nil {
-            scheduled = Self.leadInEvents(duration: leadIn) + events
-            time = -leadIn
+        var before: [ScheduledMIDIEvent] = []
+        let wait = max(leadIn, countIn)
+        if wait > 0, let first = segments.first, let tune = first.voices.first?.tune {
+            before = Self.leadInEvents(duration: leadIn)
+                + ClickGrid.leadInClicks(for: tune, tempo: first.tempo, duration: wait, isCountIn: countIn > 0)
+                    .map(ScheduledMIDIEvent.init(click:))
+            before.sort { $0.time < $1.time }
+            time = -wait
         }
+        let scheduled = (events + clicks.map(ScheduledMIDIEvent.init(click:))).sorted { $0.time < $1.time }
         activeLoop = loop
         playbackAnchorWallClock = Date()
         playbackAnchorOffset = time
         scheduler.start(
             events: scheduled,
+            leadIn: before,
             from: time,
             loop: loop,
             onNoteOn: { [weak self] note, velocity, channel in self?.handleNoteOn(note, velocity, channel: channel) },
             onNoteOff: { [weak self] note, channel in self?.handleNoteOff(note, channel: channel) },
+            onClick: { [weak self] click in self?.handleClick(click) },
             onFinished: { [weak self] in self?.handleFinished() }
         )
     }
@@ -904,6 +1002,12 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
         if isMIDIOutputEnabled { midiOutput.sendNoteOff(note: note, channel: channel) }
     }
 
+    private func handleClick(_ click: Click) {
+        let state = metronomeState.value
+        guard state.isOn || click.isCountIn, let sound = state.pattern.sound(for: click) else { return }
+        clickPlayer.play(sound)
+    }
+
     private func silenceAllNotes() {
         noteCountLock.lock()
         defer { noteCountLock.unlock() }
@@ -922,22 +1026,11 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
     private func handleFinished() {
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
-            // A part loop wraps inside the scheduler and never finishes.
-            if self.loopMode == .tune {
-                self.currentTime = 0
-                // Deliberately not stopping the drone here — play()'s own
-                // startDrone() call becomes a no-op (already-on note,
-                // caught by the reference count in handleNoteOn), so the
-                // drone sustains seamlessly across the loop boundary rather
-                // than re-triggering with an audible blip every repeat.
-                // No lead-in again: that's for the start only.
-                self.play(withLeadIn: false)
-            } else {
-                self.stopUITicking()
-                self.state = .stopped
-                self.currentTime = 0
-                if self.isDroneEnabled { self.stopDrone() }
-            }
+            // Only without a loop: those wrap inside the scheduler.
+            self.stopUITicking()
+            self.state = .stopped
+            self.currentTime = 0
+            if self.isDroneEnabled { self.stopDrone() }
         }
     }
 
@@ -969,9 +1062,9 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
         guard state == .playing, let anchor = playbackAnchorWallClock else { return }
         let sinceStart = Date().timeIntervalSince(anchor)
         if let loop = activeLoop {
-            currentTime = PlaybackScheduler.loopedTime(elapsed: sinceStart, from: playbackAnchorOffset, loop: loop)
+            currentTime = max(0, PlaybackScheduler.loopedTime(elapsed: sinceStart, from: playbackAnchorOffset, loop: loop))
         } else {
-            // Held at 0 through the lead-in.
+            // Held at 0 through a lead-in or count-in, here and above.
             currentTime = max(0, min(playbackAnchorOffset + sinceStart, duration))
         }
         // Self-healing check, piggybacked on this existing 30Hz timer rather
@@ -1038,27 +1131,11 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
         let wasEngineRunning = engine.isRunning
         let renderFormat = engine.mainMixerNode.outputFormat(forBus: 0)
         let instrument = activeInstrument
-        // The lead-in, when on, goes in front, shifting the tune along.
-        let leadIn = isLeadInEnabled ? leadInDuration : 0
-        let totalDuration = duration + leadIn
+        let totalDuration = duration + (isLeadInEnabled ? leadInDuration : 0)
         let sampleRate = renderFormat.sampleRate
         let totalFrames = AVAudioFramePosition((totalDuration * sampleRate).rounded(.up))
 
-        // The drone is never part of `events` — it's a continuously-held
-        // note toggled live by play()/isDroneEnabled, not a scheduled event
-        // — so it needs to be synthesized into this offline pass separately,
-        // spanning the whole render, to match what live playback would
-        // actually sound like with the drone on.
-        var timeline = (Self.leadInEvents(duration: leadIn) + events).map { event in
-            var shifted = event
-            shifted.time += leadIn
-            return shifted
-        }
-        if isDroneEnabled {
-            timeline.append(ScheduledMIDIEvent(time: 0, kind: .noteOn, note: Self.droneMIDINote, velocity: self.droneVelocity, channel: Self.droneMIDIChannel))
-            timeline.append(ScheduledMIDIEvent(time: totalDuration, kind: .noteOff, note: Self.droneMIDINote, velocity: 0, channel: Self.droneMIDIChannel))
-        }
-        timeline.sort { $0.time < $1.time }
+        let timeline = exportTimeline()
 
         let fileSettings: [String: Any]
         switch format {
@@ -1131,6 +1208,29 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
         }
     }
 
+    /// What an export plays: the tune, with the lead-in and drone if they're
+    /// on. Never the metronome or its count-in.
+    func exportTimeline() -> [ScheduledMIDIEvent] {
+        // The lead-in, when on, goes in front, shifting the tune along.
+        let leadIn = isLeadInEnabled ? leadInDuration : 0
+        let totalDuration = duration + leadIn
+        // The drone is never part of `events` — it's a continuously-held
+        // note toggled live by play()/isDroneEnabled, not a scheduled event
+        // — so it needs to be synthesized into this offline pass separately,
+        // spanning the whole render, to match what live playback would
+        // actually sound like with the drone on.
+        var timeline = (Self.leadInEvents(duration: leadIn) + events).map { event in
+            var shifted = event
+            shifted.time += leadIn
+            return shifted
+        }
+        if isDroneEnabled {
+            timeline.append(ScheduledMIDIEvent(time: 0, kind: .noteOn, note: Self.droneMIDINote, velocity: self.droneVelocity, channel: Self.droneMIDIChannel))
+            timeline.append(ScheduledMIDIEvent(time: totalDuration, kind: .noteOff, note: Self.droneMIDINote, velocity: 0, channel: Self.droneMIDIChannel))
+        }
+        return timeline.sorted { $0.time < $1.time }
+    }
+
     /// Requests cancellation of an export in progress — checked once per
     /// render chunk (many times a second, given offline rendering's speed),
     /// so this takes effect almost immediately. The partial file is left on
@@ -1155,6 +1255,9 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
         outputFile: AVAudioFile,
         wasEngineRunning: Bool
     ) -> Result<Void, Error> {
+        clickPlayer.suspend()
+        // Set first, so it runs last: once the engine is back.
+        defer { clickPlayer.resume() }
         engine.stop()
         let maxFrames: AVAudioFrameCount = 4096
         do {
@@ -1251,6 +1354,8 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
                     instrument.startNote(event.note, withVelocity: event.velocity, onChannel: event.channel)
                 case .noteOff:
                     instrument.stopNote(event.note, onChannel: event.channel)
+                case .click:
+                    break // never exported
                 }
                 eventIndex += 1
             }

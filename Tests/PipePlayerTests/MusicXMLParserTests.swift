@@ -475,4 +475,31 @@ struct MusicXMLParserTests {
         let tune = try MusicXMLParser.parse(Data(xml.utf8))
         #expect(tune.tempo == 76)
     }
+
+    // MARK: - Meters
+
+    @Test func eachVoiceKeepsItsOwnMeters() throws {
+        func measure(_ number: Int, _ beats: Int, _ type: Int, notes: Int) -> String {
+            let note = "<note><pitch><step>D</step><octave>5</octave></pitch><duration>1</duration><type>quarter</type></note>"
+            return """
+            <measure number="\(number)"><attributes><divisions>1</divisions>
+            <time><beats>\(beats)</beats><beat-type>\(type)</beat-type></time></attributes>
+            \(String(repeating: note, count: notes))</measure>
+            """
+        }
+        let music = measure(1, 2, 4, notes: 2) + measure(2, 6, 8, notes: 3)
+        let xml = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <score-partwise version="4.1"><part-list>
+        <score-part id="P1"><part-name>A</part-name></score-part>
+        <score-part id="P2"><part-name>B</part-name></score-part>
+        </part-list><part id="P1">\(music)</part><part id="P2">\(music)</part></score-partwise>
+        """
+        let voices = try MusicXMLParser.parseVoices(Data(xml.utf8))
+        #expect(voices.count == 2)
+        for voice in voices {
+            #expect(voice.tune.parts.flatMap(\.measures).map(\.meter) == [Meter("2/4"), Meter("6/8")])
+            #expect(voice.tune.timeSignature == "2/4")
+        }
+    }
 }

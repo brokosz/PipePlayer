@@ -39,6 +39,7 @@
       <li><a href="#tempo">Tempo</a></li>
       <li><a href="#looping">Looping</a></li>
       <li><a href="#lead-in">Lead-in</a></li>
+      <li><a href="#metronome">Metronome</a></li>
       <li><a href="#drones">Drones</a></li>
       <li><a href="#harmonies">Harmonies</a></li>
       <li><a href="#details">Tune details</a></li>
@@ -100,12 +101,12 @@
       </figure>
       <p>From top to bottom:</p>
       <ul>
-        <li><b>Header.</b> The tune's title, and under it the tune type and composer. In a set, the set's name, a padlock, and the tune that's playing. <b>Open…</b> on the right opens more tunes.</li>
+        <li><b>Header.</b> The tune's title, and under it the tune type, composer and time signature. In a set, the set's name, a padlock, and the tune that's playing with its time signature. <b>Open…</b> on the right opens more tunes.</li>
         <li><b>Set list</b> (sets only). The tunes in the set, in playing order, each with its tempo.</li>
         <li><b>Parts bar.</b> One block per part, sized by length, filling as it plays. The current part is highlighted. In a set, tune names run along the top. Under it a line says where you are, for example “Part 2 of 4 (repeat, 2nd time)”.</li>
         <li><b>Voices</b> (when there's more than one). A checkbox per voice to mute it.</li>
         <li><b>Time slider.</b> Drag to move through the tune.</li>
-        <li><b>Transport row.</b> Stop, Play/Pause, Loop, Drone, Lead-in (the <b>E</b> button), Volume, Export and MIDI Out.</li>
+        <li><b>Transport row.</b> Stop, Play/Pause, Loop, Drone, Lead-in (the <b>E</b> button), Metronome, Volume, Export and MIDI Out.</li>
         <li><b>Tempo</b> and <b>Instrument</b>.</li>
       </ul>
       <p>Hover over any button to see what it does. While a tune plays, the tab's title shows a speaker 🔊.</p>
@@ -174,6 +175,22 @@
         <li>When it's on, it's included in exports and sent over MIDI Out.</li>
       </ul>
       <p>It's set per tab and starts off.</p>
+    </section>
+
+    <section id="metronome">
+      <h2>Metronome</h2>
+      <p>The metronome button clicks along with the tune. It follows the tune's own time signature, so it stays on the beat through tempo changes, loops, pickups, and sets that change meter.</p>
+      <p>The beat is a dotted quarter in 6/8 and 9/8, a half in 2/2, and a quarter in 2/4, 3/4 and 4/4. If a file has no time signature, it counts in 2/4.</p>
+      <p>The small arrow beside the button opens its options:</p>
+      <ul>
+        <li><b>Subdivision.</b> Extra clicks between the beats: two, three or four to the beat.</li>
+        <li><b>Accents.</b> The first beat, all equal (subdivisions too), strong-weak (strong, weak, medium, weak in 4/4), or your own.</li>
+        <li><b>Beats.</b> One dot for each beat of the bar: two in 2/4, cut time and 6/8, three in 3/4, four in 4/4. Click a beat to make it normal, accented or off. Your patterns are kept separately for bars of two, three and four beats.</li>
+        <li><b>Count-in.</b> One or two bars of clicks before the tune starts, with your subdivision. In a two-bar count-in, only the second bar has it. It works with the metronome off too, so you can be counted in and then play without a click. Like the lead-in, it plays only from the very beginning. With both on, the E joins for the last two beats.</li>
+        <li><b>Sound.</b> Click, a sharp woodblock-like tap, or Beep, a short high tone.</li>
+        <li><b>Click volume.</b> Only the metronome. The volume slider in the main window changes only the tune.</li>
+      </ul>
+      <p>The button is set per tab and starts off. The options are shared by every tab. Clicks are never exported or sent over MIDI Out.</p>
     </section>
 
     <section id="drones">

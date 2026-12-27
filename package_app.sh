@@ -68,6 +68,13 @@ if [ -d "Resources/SoundFonts" ]; then
     shopt -u nullglob
 fi
 
+# The metronome's click (CC0; see README Credits). Without it the app makes
+# its own tick (ClickSamples).
+if [ -f "Resources/Clicks/click.wav" ]; then
+    mkdir -p "${DIST_APP}/Contents/Resources/Clicks"
+    cp "Resources/Clicks/click.wav" "${DIST_APP}/Contents/Resources/Clicks/click.wav"
+fi
+
 cat > "${DIST_APP}/Contents/Info.plist" << PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

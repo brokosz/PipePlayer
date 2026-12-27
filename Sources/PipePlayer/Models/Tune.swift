@@ -90,6 +90,15 @@ struct NoteEvent: Equatable, Codable {
     var isTiedToNext: Bool = false
     /// True for a full bar of rest (BWW rests / ABC "z").
     var isRest: Bool = false
+    /// The length on the page, when `duration` isn't it. ABC and MusicXML
+    /// write grace notes out as notes: those have no written length, and the
+    /// note they decorate has all of its own, however much they borrowed.
+    var writtenDuration: Double? = nil
+
+    mutating func stretch(by factor: Double) {
+        duration *= factor
+        writtenDuration = writtenDuration.map { $0 * factor }
+    }
 }
 
 struct Measure: Equatable, Codable {
@@ -98,6 +107,12 @@ struct Measure: Equatable, Codable {
     /// first-ending measure, [2] for a second-ending measure). Empty for a
     /// measure that isn't part of any ending — played on every repeat pass.
     var endingNumbers: [Int] = []
+    /// The time signature in force here; nil when the file never states one.
+    var meter: Meter? = nil
+    /// How much longer than written this measure's notes are. Only an ABC
+    /// set stretches them (see `ABCParser.combineSet`); divide by this before
+    /// comparing a length with `meter`.
+    var stretch: Double = 1
 }
 
 /// The standard Highland-piping dance-tune types, each with its own
@@ -159,6 +174,8 @@ struct TunePart: Equatable, Codable {
     /// whole set (an ABC file with several `X:` tunes), so a strathspey
     /// followed by a reel gets interpreted as each, not as one or the other.
     var rhythm: TuneRhythm? = nil
+    /// True for the first part of each tune in a combined ABC set.
+    var startsTune = false
 }
 
 struct Tune: Equatable, Codable {
@@ -166,7 +183,8 @@ struct Tune: Equatable, Codable {
     var composer: String?
     /// Beats per minute for a quarter note.
     var tempo: Double
-    /// e.g. "2/4", "6/8", "4/4".
+    /// The first one in the file, e.g. "2/4", "6/8", "4/4" — "2/4" when it
+    /// states none. A later change is on `Measure.meter`.
     var timeSignature: String
     var parts: [TunePart]
     /// The dance type, when the source file says (BWW's "Y" record, ABC's

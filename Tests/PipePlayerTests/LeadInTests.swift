@@ -17,23 +17,31 @@ struct LeadInTests {
 
     @Test func twoBeatsWithNoPickup() {
         let t = tune("2/4", firstBar: [1, 1])
-        #expect(PlaybackEngine.leadInDuration(for: t, tempo: 60, beatInQuarters: 1) == 2)
+        #expect(PlaybackEngine.leadInDuration(for: t, tempo: 60) == 2)
     }
 
     @Test func lessAnEighthNotePickup() {
         let t = tune("2/4", firstBar: [0.5])
-        #expect(PlaybackEngine.leadInDuration(for: t, tempo: 60, beatInQuarters: 1) == 1.5)
+        #expect(PlaybackEngine.leadInDuration(for: t, tempo: 60) == 1.5)
     }
 
     @Test func compoundTimeBeatsAreDottedQuarters() {
         // 6/8 at 90 quarters a minute: two dotted quarters = 3 quarters = 2s.
         let t = tune("6/8", firstBar: [1.5, 1.5])
-        #expect(abs(PlaybackEngine.leadInDuration(for: t, tempo: 90, beatInQuarters: 1.5) - 2) < 1e-9)
+        #expect(abs(PlaybackEngine.leadInDuration(for: t, tempo: 90) - 2) < 1e-9)
+    }
+
+    /// Whatever the file's tempo counts, the beat is the meter's.
+    @Test func aSlowAirCountsDottedQuarters() {
+        var air = tune("6/8", firstBar: [1.5, 1.5])
+        air.tempoScaleFactor = 1
+        air.typeText = "Slow Air"
+        #expect(abs(PlaybackEngine.leadInDuration(for: air, tempo: 90) - 2) < 1e-9)
     }
 
     @Test func aPickupOfTwoBeatsOrMoreLeavesNone() {
         let t = tune("4/4", firstBar: [1, 1, 1])
-        #expect(PlaybackEngine.leadInDuration(for: t, tempo: 60, beatInQuarters: 1) == 0)
+        #expect(PlaybackEngine.leadInDuration(for: t, tempo: 60) == 0)
         #expect(PlaybackEngine.leadInEvents(duration: 0).isEmpty)
     }
 

@@ -191,7 +191,13 @@ final class MusicXMLParser: NSObject, XMLParserDelegate {
         var name: String
         var parts: [TunePart] = []
         var currentMeasures: [Measure] = []
-        var currentNotes: [NoteEvent] = []
+        private(set) var currentNotes: [NoteEvent] = []
+        /// Each voice states its own, so one parsed after another can't
+        /// overwrite it. The latest, the first, and the one in force at the
+        /// current measure's first note.
+        var meter: Meter? { didSet { if firstMeter == nil { firstMeter = meter } } }
+        private(set) var firstMeter: Meter?
+        private var currentMeasureMeter: Meter?
         var activeEndingNumbers: Set<Int> = []
         var endingNumbersToRemoveAtMeasureEnd: Set<Int> = []
         var partHasRepeat = false
@@ -213,9 +219,14 @@ final class MusicXMLParser: NSObject, XMLParserDelegate {
             self.name = name
         }
 
+        func append(_ note: NoteEvent) {
+            if currentNotes.isEmpty { currentMeasureMeter = meter }
+            currentNotes.append(note)
+        }
+
         func flushMeasure() {
             if !currentNotes.isEmpty {
-                currentMeasures.append(Measure(notes: currentNotes, endingNumbers: Array(activeEndingNumbers).sorted()))
+                currentMeasures.append(Measure(notes: currentNotes, endingNumbers: Array(activeEndingNumbers).sorted(), meter: currentMeasureMeter))
                 currentNotes.removeAll()
             }
             activeEndingNumbers.subtract(endingNumbersToRemoveAtMeasureEnd)
@@ -243,7 +254,6 @@ final class MusicXMLParser: NSObject, XMLParserDelegate {
     /// has no standard place for a tune type (see `TuneMetadataEditor`).
     private var tuneType: String?
     private var isInsideTuneTypeField = false
-    private var timeSignature = "2/4"
     private var tempo: Double?
 
     // Fallback tempo source: a visual metronome mark, used only when no
@@ -346,6 +356,8 @@ final class MusicXMLParser: NSObject, XMLParserDelegate {
         let title = workTitle ?? movementTitle ?? "Untitled"
         let resolvedTempo = tempo ?? metronomeQuarterBPM() ?? 90
 
+        let scoreMeter = partOrder.lazy.compactMap { self.accumulators[$0]?.firstMeter }.first
+
         var voices: [Voice] = []
         for id in partOrder {
             guard let acc = accumulators[id] else { continue }
@@ -353,7 +365,7 @@ final class MusicXMLParser: NSObject, XMLParserDelegate {
             guard !acc.parts.isEmpty else { continue }
             // A backward repeat closes the part, so a second ending after
             // it would otherwise be stranded as its own part.
-            var tune = Tune(title: title, composer: composer, tempo: resolvedTempo, timeSignature: timeSignature, parts: acc.parts)
+            var tune = Tune(title: title, composer: composer, tempo: resolvedTempo, timeSignature: (acc.firstMeter ?? scoreMeter)?.text ?? "2/4", parts: acc.parts)
                 .normalizingEndings()
             tune.typeText = tuneType
             tune.rhythm = tuneType.flatMap(TuneRhythm.matching)
@@ -570,9 +582,9 @@ final class MusicXMLParser: NSObject, XMLParserDelegate {
             pendingBeats = text
 
         case "beat-type":
-            guard current != nil else { break }
+            guard let current else { break }
             if let beats = pendingBeats {
-                timeSignature = "\(beats)/\(text)"
+                current.meter = Meter("\(beats)/\(text)")
                 pendingBeats = nil
             }
 
@@ -670,7 +682,7 @@ final class MusicXMLParser: NSObject, XMLParserDelegate {
         if noteIsRest {
             var note = NoteEvent(pitch: .lowA, duration: baseDuration * dotMultiplier * tupletRatio, embellishment: nil, isRest: true)
             note.isTiedToNext = false
-            current.currentNotes.append(note)
+            current.append(note)
             current.pendingGraceDuration = 0
             return
         }
@@ -694,6 +706,7 @@ final class MusicXMLParser: NSObject, XMLParserDelegate {
         current.lastResolvedPitch = pitch
 
         let duration: Double
+        let writtenDuration: Double?
         if noteIsGrace {
             // Grace notes conventionally carry no <duration> at all (they
             // borrow time rather than have their own) — matches
@@ -707,17 +720,19 @@ final class MusicXMLParser: NSObject, XMLParserDelegate {
             // heavily-ornamented tune play audibly slower than its stated
             // tempo despite the tempo number itself being correct.
             duration = 0.035
+            writtenDuration = 0
             current.pendingGraceDuration += duration
         } else {
             let written = baseDuration * dotMultiplier * tupletRatio
             let borrowed = min(current.pendingGraceDuration, written * 0.5)
             duration = written - borrowed
+            writtenDuration = borrowed > 0 ? written : nil
             current.pendingGraceDuration = 0
         }
 
-        var note = NoteEvent(pitch: pitch, duration: duration, embellishment: nil)
+        var note = NoteEvent(pitch: pitch, duration: duration, embellishment: nil, writtenDuration: writtenDuration)
         note.isTiedToNext = noteIsTieStart
-        current.currentNotes.append(note)
+        current.append(note)
     }
 
     /// Prefers `<type>` (whole/half/quarter/.../64th) over `<duration>`÷

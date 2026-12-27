@@ -65,6 +65,7 @@ enum ABCParser {
         var title = "Untitled"
         var composer: String?
         var timeSignature = "2/4"
+        var statedMeter: Meter?
         var defaultLength = 0.5 // quarter-beats per unit note length; ABC default L:1/8
         var statedTempo: StatedTempo?
         var rhythmHint: String?
@@ -81,6 +82,8 @@ enum ABCParser {
                 // section boundary, so it becomes one.
                 if isFieldLine(trimmed) {
                     if trimmed.hasPrefix("P:") { bodyLines.append("||") }
+                    // A meter change on its own line is the same as an inline one.
+                    if trimmed.hasPrefix("M:") { bodyLines.append("[\(trimmed)]") }
                     continue
                 }
                 bodyLines.append(line)
@@ -100,6 +103,7 @@ enum ABCParser {
                 composer = value
             case "M":
                 timeSignature = normalizeMeter(value)
+                statedMeter = Meter(timeSignature)
             case "L":
                 if let parsed = parseFraction(value) { defaultLength = parsed * 4 }
             case "Q":
@@ -116,7 +120,7 @@ enum ABCParser {
 
         let body = bodyLines.joined(separator: "\n")
         let notes = parseBody(body, defaultLength: defaultLength)
-        let parts = splitIntoParts(notes)
+        let parts = splitIntoParts(notes, meter: statedMeter)
 
         // A bare `Q:98` — how essentially every piping ABC file states its
         // tempo (checked: all ~2,400 in a real collection) — is read at the
@@ -149,7 +153,10 @@ enum ABCParser {
             scale = meterScale
         }
 
-        return Tune(title: title, composer: composer, tempo: tempo, timeSignature: timeSignature,
+        // With no `M:` in the header, one in the body is the tune's meter —
+        // though the tempo above is still read as it always was.
+        let firstMeter = statedMeter ?? parts.lazy.flatMap(\.measures).compactMap(\.meter).first
+        return Tune(title: title, composer: composer, tempo: tempo, timeSignature: firstMeter?.text ?? timeSignature,
                     parts: parts, rhythm: rhythm, tempoScaleFactor: scale, typeText: rhythmHint)
     }
 
@@ -165,13 +172,16 @@ enum ABCParser {
         var parts: [TunePart] = []
         for tune in tunes {
             let stretch = tune.tempo > 0 ? lead.tempo / tune.tempo : 1
-            for var part in tune.parts {
+            for (index, tunePart) in tune.parts.enumerated() {
+                var part = tunePart
                 part.rhythm = tune.rhythm
+                part.startsTune = index == 0
                 part.measures = part.measures.map { measure in
                     var measure = measure
+                    measure.stretch = stretch
                     measure.notes = measure.notes.map { note in
                         var note = note
-                        note.duration *= stretch
+                        note.stretch(by: stretch)
                         return note
                     }
                     return measure
@@ -254,6 +264,7 @@ enum ABCParser {
         case repeatEnd(followedByEnding: Bool)
         case endingStart([Int]) // "|1", ":|2", "[1", "[2"
         case endingClose        // "]" closing a bracketed "[1 … ]" ending
+        case meter(Meter?)      // an `M:` in the body, inline or on its own line
     }
 
     private static func parseBody(_ body: String, defaultLength: Double) -> [BodyToken] {
@@ -322,7 +333,7 @@ enum ABCParser {
                 var group: [NoteEvent] = []
                 while i < chars.count && chars[i] != "}" {
                     if let p = pitch(for: chars[i]) {
-                        group.append(NoteEvent(pitch: p, duration: 0.0625, embellishment: nil))
+                        group.append(NoteEvent(pitch: p, duration: 0.0625, embellishment: nil, writtenDuration: 0))
                     }
                     i += 1
                 }
@@ -337,14 +348,20 @@ enum ABCParser {
                 tripletCounters.append((remaining: n, factor: 2.0 / Double(n == 0 ? 3 : n)))
                 continue
             }
-            // Inline field (`[M:6/8]`, `[I:350]`) — skipped whole, or its
-            // colon would read as a repeat sign.
+            // Inline field (`[M:6/8]`, `[I:350]`). Only the meter means
+            // anything here; the rest are skipped whole, or the colon would
+            // read as a repeat sign.
             func isInlineField(at index: Int) -> Bool {
                 chars[index] == "[" && index + 2 < chars.count
                     && chars[index + 1].isLetter && chars[index + 2] == ":"
             }
             if isInlineField(at: i) {
+                let start = i
                 while i < chars.count && chars[i] != "]" { i += 1 }
+                if chars[start + 1] == "M" {
+                    let value = String(chars[(start + 3)..<i]).trimmingCharacters(in: .whitespaces)
+                    tokens.append(.meter(Meter(normalizeMeter(value))))
+                }
                 i += 1
                 continue
             }
@@ -423,6 +440,7 @@ enum ABCParser {
                     // borrowing for BWW/BMW's named-token embellishments.
                     let totalGraceDuration = pendingGraceNotes.reduce(0.0) { $0 + $1.duration }
                     let borrowed = min(totalGraceDuration, note.duration * 0.5)
+                    note.writtenDuration = note.duration
                     note.duration -= borrowed
                     for g in pendingGraceNotes { tokens.append(.note(g)) }
                     pendingGraceNotes.removeAll()
@@ -526,7 +544,10 @@ enum ABCParser {
     /// or the part ends. The music after a second ending with no fresh `|:`
     /// stays tagged second-time, which sounds identical — it plays once, at
     /// the end of the second pass.
-    private static func splitIntoParts(_ tokens: [BodyToken]) -> [TunePart] {
+    private static func splitIntoParts(_ tokens: [BodyToken], meter: Meter?) -> [TunePart] {
+        var meter = meter
+        // The meter at the current measure's first note.
+        var currentMeasureMeter: Meter?
         var parts: [TunePart] = []
         var currentMeasures: [Measure] = []
         var currentNotes: [NoteEvent] = []
@@ -535,7 +556,7 @@ enum ABCParser {
 
         func flushMeasure() {
             if !currentNotes.isEmpty {
-                currentMeasures.append(Measure(notes: currentNotes, endingNumbers: activeEnding))
+                currentMeasures.append(Measure(notes: currentNotes, endingNumbers: activeEnding, meter: currentMeasureMeter))
                 currentNotes.removeAll()
             }
         }
@@ -564,7 +585,10 @@ enum ABCParser {
         for token in tokens {
             switch token {
             case .note(let n):
+                if currentNotes.isEmpty { currentMeasureMeter = meter }
                 currentNotes.append(n)
+            case .meter(let newMeter):
+                meter = newMeter
             case .barBreak:
                 flushMeasure()
             case .partBreak, .repeatStart:

@@ -30,9 +30,24 @@ enum PlayOrder {
         }
     }
 
+    /// A tune the way it's played, in two steps: `written` has repeated
+    /// notes held and dot-cuts pointed, `played` has its ornaments added as
+    /// notes. The audio, the part boundaries and the metronome all start
+    /// from here, so they can't disagree about when anything happens.
+    static func performed(_ tune: Tune) -> (written: Tune, played: Tune) {
+        let written = PerformanceStyle.apply(to: tune.tyingUngracedRepeats())
+        return (written, EmbellishmentExpander.expand(tune: written))
+    }
+
     /// How long a note sounds, in beats.
     static func beats(of note: NoteEvent) -> Double {
         note.duration * (note.isDotted ? 1.5 : 1.0)
+    }
+
+    /// A note's length on the page, in beats: nothing for a grace note, and
+    /// for the note it decorates, all of it.
+    static func writtenBeats(of note: NoteEvent) -> Double {
+        note.writtenDuration ?? beats(of: note)
     }
 
     static func beats(of measures: [Measure]) -> Double {

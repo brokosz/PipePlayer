@@ -12,6 +12,7 @@ struct TransportControlsView: View {
     var exportName: String
     @ObservedObject var engine: PlaybackEngine
     @ObservedObject private var soundSettings = SoundSettings.shared
+    @State private var isMetronomePopoverShown = false
     @State private var pluginWindowController: PluginWindowController?
     @State private var isScrubbing = false
     @State private var scrubberValue: TimeInterval = 0
@@ -32,6 +33,127 @@ struct TransportControlsView: View {
         }
     }
 
+    @MainActor private func transportRow(isCompact: Bool) -> some View {
+        HStack(spacing: isCompact ? 6 : 20) {
+            Button(action: engine.stop) {
+                Image(systemName: "stop.fill")
+            }
+            .glassButton(otherwise: .bordered)
+
+            Button(action: togglePlayPause) {
+                Image(systemName: engine.state == .playing ? "pause.fill" : "play.fill")
+                    .font(.title2)
+            }
+            .glassButton(prominent: true, otherwise: .borderedProminent)
+
+            // Like Music's repeat / repeat-one: each tap moves on
+            // (off → tune → part → off; a set adds "this tune" before part).
+            Toggle(isOn: Binding(
+                get: { engine.loopMode != .off },
+                set: { _ in engine.cycleLoopMode() }
+            )) {
+                switch engine.loopMode {
+                case .part: Image(systemName: "repeat.1")
+                case .tuneInSet:
+                    HStack(spacing: 2) {
+                        Image(systemName: "repeat")
+                        Image(systemName: "music.note").font(.caption2)
+                    }
+                default: Image(systemName: "repeat")
+                }
+            }
+            .toggleStyle(.button)
+            .glassToggle(isOn: engine.loopMode != .off)
+            .help(loopHelp)
+
+            Toggle(isOn: $engine.isDroneEnabled) {
+                Image(systemName: "waveform")
+            }
+            .toggleStyle(.button)
+            .glassToggle(isOn: engine.isDroneEnabled)
+            .help("Drone — a continuous bagpipe drone underneath the melody (needs a soundfont with a drone sample, like the bundled Highland Bagpipe one)")
+
+            // E for the note the lead-in plays. The click track is the
+            // metronome, next to it.
+            Toggle(isOn: $engine.isLeadInEnabled) {
+                Image(systemName: "e.square")
+            }
+            .toggleStyle(.button)
+            .glassToggle(isOn: engine.isLeadInEnabled)
+            .accessibilityLabel("Lead-in")
+            .help("Lead-in — E with the drones, making two beats with any pickup, before the tune or set starts. Included in exports.")
+
+            HStack(spacing: 4) {
+                Toggle(isOn: $engine.isMetronomeOn) {
+                    Image(systemName: "metronome")
+                }
+                .toggleStyle(.button)
+                .glassToggle(isOn: engine.isMetronomeOn)
+                .accessibilityLabel("Metronome")
+                .help("Metronome — clicks along on the tune's beat. Not included in exports or MIDI Out.")
+
+                Button { isMetronomePopoverShown.toggle() } label: {
+                    Image(systemName: "chevron.down")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .padding(.vertical, 6)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Metronome Options")
+                .help("Metronome options: subdivision, accents, count-in and click volume")
+                .popover(isPresented: $isMetronomePopoverShown, arrowEdge: .bottom) {
+                    MetronomePopover(settings: .shared, meter: engine.currentMeter ?? .assumed)
+                }
+            }
+
+            // HIG: a slider shows its range with icons, like Music's.
+            // Snaps to 10% marks.
+            Slider(value: $soundSettings.volume, in: 0...1, step: 0.1) {
+                Text("Volume")
+            } minimumValueLabel: {
+                Image(systemName: "speaker.fill").foregroundStyle(.secondary)
+            } maximumValueLabel: {
+                Image(systemName: "speaker.wave.3.fill").foregroundStyle(.secondary)
+            }
+            .labelsHidden()
+            .frame(minWidth: 70, idealWidth: isCompact ? 70 : 150, maxWidth: 150)
+            .accessibilityLabel("Volume")
+
+            Spacer(minLength: 0)
+
+            Menu {
+                ForEach(AudioExportFormat.allCases) { format in
+                    Button(format.displayName) {
+                        presentExportPanel(format: format)
+                    }
+                }
+            } label: {
+                Image(systemName: "square.and.arrow.up")
+            }
+            .menuStyle(.borderlessButton)
+            .glassMenu()
+            .fixedSize()
+            .help("Export this tune to an audio file, using the current instrument/volume/drone/lead-in/tempo settings")
+
+            Toggle(isOn: $engine.isMIDIOutputEnabled) {
+                if isCompact {
+                    Image(systemName: "pianokeys").accessibilityLabel("MIDI Out")
+                } else {
+                    Label("MIDI Out", systemImage: "pianokeys")
+                }
+            }
+            .toggleStyle(.button)
+            .glassToggle(isOn: engine.isMIDIOutputEnabled)
+            .disabled(!engine.isMIDIOutputAvailable)
+            .help(engine.isMIDIOutputAvailable
+                  ? "Send this tune out the \"PipePlayer\" virtual MIDI port"
+                  : "Virtual MIDI port unavailable")
+        }
+        // One glass surface for the row on macOS 26+.
+        .glassGroup(spacing: isCompact ? 6 : 20)
+    }
+
     var body: some View {
         VStack(spacing: 12) {
             if engine.isExporting {
@@ -40,96 +162,12 @@ struct TransportControlsView: View {
 
             scrubber
 
-            HStack(spacing: 20) {
-                Button(action: engine.stop) {
-                    Image(systemName: "stop.fill")
-                }
-                .glassButton(otherwise: .bordered)
-
-                Button(action: togglePlayPause) {
-                    Image(systemName: engine.state == .playing ? "pause.fill" : "play.fill")
-                        .font(.title2)
-                }
-                .glassButton(prominent: true, otherwise: .borderedProminent)
-
-                // Like Music's repeat / repeat-one: each tap moves on
-                // (off → tune → part → off; a set adds "this tune" before part).
-                Toggle(isOn: Binding(
-                    get: { engine.loopMode != .off },
-                    set: { _ in engine.cycleLoopMode() }
-                )) {
-                    switch engine.loopMode {
-                    case .part: Image(systemName: "repeat.1")
-                    case .tuneInSet:
-                        HStack(spacing: 2) {
-                            Image(systemName: "repeat")
-                            Image(systemName: "music.note").font(.caption2)
-                        }
-                    default: Image(systemName: "repeat")
-                    }
-                }
-                .toggleStyle(.button)
-                .glassToggle(isOn: engine.loopMode != .off)
-                .help(loopHelp)
-
-                Toggle(isOn: $engine.isDroneEnabled) {
-                    Image(systemName: "waveform")
-                }
-                .toggleStyle(.button)
-                .glassToggle(isOn: engine.isDroneEnabled)
-                .help("Drone — a continuous bagpipe drone underneath the melody (needs a soundfont with a drone sample, like the bundled Highland Bagpipe one)")
-
-                // E for the note the lead-in plays. Not a metronome: that
-                // suggested a click track.
-                Toggle(isOn: $engine.isLeadInEnabled) {
-                    Image(systemName: "e.square")
-                }
-                .toggleStyle(.button)
-                .glassToggle(isOn: engine.isLeadInEnabled)
-                .accessibilityLabel("Lead-in")
-                .help("Lead-in — E with the drones, making two beats with any pickup, before the tune or set starts. Included in exports.")
-
-                // HIG: a slider shows its range with icons, like Music's.
-                // Snaps to 10% marks.
-                Slider(value: $soundSettings.volume, in: 0...1, step: 0.1) {
-                    Text("Volume")
-                } minimumValueLabel: {
-                    Image(systemName: "speaker.fill").foregroundStyle(.secondary)
-                } maximumValueLabel: {
-                    Image(systemName: "speaker.wave.3.fill").foregroundStyle(.secondary)
-                }
-                .labelsHidden()
-                .frame(width: 150)
-                .accessibilityLabel("Volume")
-
-                Spacer()
-
-                Menu {
-                    ForEach(AudioExportFormat.allCases) { format in
-                        Button(format.displayName) {
-                            presentExportPanel(format: format)
-                        }
-                    }
-                } label: {
-                    Image(systemName: "square.and.arrow.up")
-                }
-                .menuStyle(.borderlessButton)
-                .glassMenu()
-                .fixedSize()
-                .help("Export this tune to an audio file, using the current instrument/volume/drone/lead-in/tempo settings")
-
-                Toggle(isOn: $engine.isMIDIOutputEnabled) {
-                    Label("MIDI Out", systemImage: "pianokeys")
-                }
-                .toggleStyle(.button)
-                .glassToggle(isOn: engine.isMIDIOutputEnabled)
-                .disabled(!engine.isMIDIOutputAvailable)
-                .help(engine.isMIDIOutputAvailable
-                      ? "Send this tune out the \"PipePlayer\" virtual MIDI port"
-                      : "Virtual MIDI port unavailable")
+            // In a narrow window the controls sit closer together and MIDI
+            // Out is only its icon, so nothing runs off the edge.
+            ViewThatFits(in: .horizontal) {
+                transportRow(isCompact: false)
+                transportRow(isCompact: true)
             }
-            // One glass surface for the row on macOS 26+.
-            .glassGroup(spacing: 20)
             .disabled(engine.isExporting)
 
             Group {

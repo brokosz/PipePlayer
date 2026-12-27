@@ -68,7 +68,12 @@ enum BWWParser {
         var composer: String?
         var titleIsFromExplicitTag = false
         var composerIsFromExplicitTag = false
+        // The one in force as parsing goes along; `firstMeter` is the tune's.
         var timeSignature = "2/4"
+        var statedMeter: Meter?
+        var firstMeter: String?
+        // The meter at the current measure's first note.
+        var currentMeasureMeter: Meter?
         var explicitTempo: Double?
         var rhythmHint: String?
 
@@ -101,7 +106,7 @@ enum BWWParser {
 
         func flushMeasure() {
             if !currentNotes.isEmpty {
-                currentMeasures.append(Measure(notes: currentNotes, endingNumbers: Array(currentMeasureEndingNumbers).sorted()))
+                currentMeasures.append(Measure(notes: currentNotes, endingNumbers: Array(currentMeasureEndingNumbers).sorted(), meter: currentMeasureMeter))
                 currentNotes.removeAll()
                 currentMeasureEndingNumbers.removeAll()
             }
@@ -188,6 +193,8 @@ enum BWWParser {
 
             case .meterFraction(let raw):
                 timeSignature = raw.replacingOccurrences(of: "_", with: "/")
+                statedMeter = Meter(timeSignature)
+                if firstMeter == nil { firstMeter = timeSignature }
 
             case .tempo(let bpm):
                 explicitTempo = bpm
@@ -215,9 +222,11 @@ enum BWWParser {
                     note.isTiedToNext = true
                     pendingTieStart = false
                 }
+                if currentNotes.isEmpty { currentMeasureMeter = statedMeter }
                 currentNotes.append(note)
 
             case .rest(let duration):
+                if currentNotes.isEmpty { currentMeasureMeter = statedMeter }
                 currentNotes.append(NoteEvent(pitch: .lowA, duration: duration * (openTupletRatio ?? 1), embellishment: nil, isRest: true))
 
             case .tupletStart(let ratio):
@@ -380,7 +389,7 @@ enum BWWParser {
         let scaleFactor = isFreeTempo ? 1.0 : Self.tempoScaleFactor(forTimeSignature: timeSignature)
         let tempo = baseTempo * scaleFactor
 
-        return Tune(title: title, composer: composer, tempo: tempo, timeSignature: timeSignature, parts: parts, rhythm: rhythm, tempoScaleFactor: scaleFactor, typeText: rhythmHint)
+        return Tune(title: title, composer: composer, tempo: tempo, timeSignature: firstMeter ?? timeSignature, parts: parts, rhythm: rhythm, tempoScaleFactor: scaleFactor, typeText: rhythmHint)
             .normalizingEndings()
     }
 
