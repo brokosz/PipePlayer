@@ -9,7 +9,7 @@ enum ClickSamples {
     /// Every sound is converted to this, so one player node can play them all.
     static let format = AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 1)!
 
-    /// How far each sound is pitched above a normal beat, and how loud it is.
+    /// How far each sound is pitched from a normal beat, and how loud it is.
     /// Pitched apart as well as louder, so an accent still reads on laptop
     /// speakers under the pipes.
     private static func voicing(of sound: ClickSound) -> (pitch: Double, level: Float) {
@@ -17,7 +17,7 @@ enum ClickSamples {
         case .strong: return (1.6, 1)
         case .medium: return (1.26, 0.9)
         case .weak: return (1, 0.8)
-        case .subdivision: return (1, 0.4)
+        case .subdivision: return (0.79, 0.5)
         }
     }
 

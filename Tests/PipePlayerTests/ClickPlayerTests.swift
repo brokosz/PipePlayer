@@ -95,6 +95,7 @@ struct ClickPlayerTests {
             let weak = try #require(sounds[.weak]), subdivision = try #require(sounds[.subdivision])
             #expect(crossings(strong) > 1.2 * crossings(medium))
             #expect(crossings(medium) > 1.2 * crossings(weak))
+            #expect(crossings(weak) > 1.2 * crossings(subdivision))
             #expect(peak(strong) > peak(medium))
             #expect(peak(medium) > peak(weak))
             #expect(peak(weak) > peak(subdivision))
