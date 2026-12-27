@@ -12,6 +12,7 @@ struct TransportControlsView: View {
     var exportName: String
     @ObservedObject var engine: PlaybackEngine
     @ObservedObject private var soundSettings = SoundSettings.shared
+    @State private var isMetronomePopoverShown = false
     @State private var pluginWindowController: PluginWindowController?
     @State private var isScrubbing = false
     @State private var scrubberValue: TimeInterval = 0
@@ -79,8 +80,8 @@ struct TransportControlsView: View {
                 .glassToggle(isOn: engine.isDroneEnabled)
                 .help("Drone — a continuous bagpipe drone underneath the melody (needs a soundfont with a drone sample, like the bundled Highland Bagpipe one)")
 
-                // E for the note the lead-in plays. Not a metronome: that
-                // suggested a click track.
+                // E for the note the lead-in plays. The click track is the
+                // metronome, next to it.
                 Toggle(isOn: $engine.isLeadInEnabled) {
                     Image(systemName: "e.square")
                 }
@@ -88,6 +89,30 @@ struct TransportControlsView: View {
                 .glassToggle(isOn: engine.isLeadInEnabled)
                 .accessibilityLabel("Lead-in")
                 .help("Lead-in — E with the drones, making two beats with any pickup, before the tune or set starts. Included in exports.")
+
+                HStack(spacing: 4) {
+                    Toggle(isOn: $engine.isMetronomeOn) {
+                        Image(systemName: "metronome")
+                    }
+                    .toggleStyle(.button)
+                    .glassToggle(isOn: engine.isMetronomeOn)
+                    .accessibilityLabel("Metronome")
+                    .help("Metronome — clicks along on the tune's beat. Not included in exports or MIDI Out.")
+
+                    Button { isMetronomePopoverShown.toggle() } label: {
+                        Image(systemName: "chevron.down")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .padding(.vertical, 6)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Metronome Options")
+                    .help("Metronome options: subdivision, accents, count-in and click volume")
+                    .popover(isPresented: $isMetronomePopoverShown, arrowEdge: .bottom) {
+                        MetronomePopover(settings: .shared, meter: engine.currentMeter ?? .assumed)
+                    }
+                }
 
                 // HIG: a slider shows its range with icons, like Music's.
                 // Snaps to 10% marks.
@@ -99,7 +124,8 @@ struct TransportControlsView: View {
                     Image(systemName: "speaker.wave.3.fill").foregroundStyle(.secondary)
                 }
                 .labelsHidden()
-                .frame(width: 150)
+                // Gives way first in a narrow window.
+                .frame(minWidth: 70, maxWidth: 150)
                 .accessibilityLabel("Volume")
 
                 Spacer()

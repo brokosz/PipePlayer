@@ -189,6 +189,18 @@ struct ContentView: View {
         return engine.state == .playing ? "🔊 \(title)" : title
     }
 
+    /// The time signature at the playhead, after what's already on the line.
+    /// Nothing when the file doesn't state one.
+    @ViewBuilder private var meterLabel: some View {
+        if let meter = engine.currentMeter {
+            Text("·").foregroundStyle(.tertiary)
+            Text(meter.text)
+                .fixedSize()
+                .help("Time signature")
+                .accessibilityLabel("Time signature \(meter.text)")
+        }
+    }
+
     private var header: some View {
         HStack {
             VStack(alignment: .leading) {
@@ -215,7 +227,11 @@ struct ContentView: View {
                         .accessibilityLabel(appState.isSetLocked ? "Unlock Set" : "Lock Set")
                     }
                     if let setTuneTitle {
-                        Text(setTuneTitle).foregroundStyle(.secondary)
+                        HStack(spacing: 6) {
+                            Text(setTuneTitle)
+                            meterLabel
+                        }
+                        .foregroundStyle(.secondary)
                     }
                 } else if let tune = appState.tune {
                     // Click any of them to change it in the tune's file.
@@ -243,6 +259,7 @@ struct ContentView: View {
                             commit: { try appState.setTuneInfo(.composer, to: $0) },
                             onError: { appState.errorMessage = $0 }
                         )
+                        meterLabel
                     }
                     .foregroundStyle(.secondary)
                 } else {
