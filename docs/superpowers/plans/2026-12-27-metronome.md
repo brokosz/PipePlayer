@@ -260,19 +260,20 @@ final class ClickPlayer: @unchecked Sendable {
 }
 ```
 
-- Files in `Resources/Clicks/`: `accent.wav`, `beat.wav`, optional `medium.wav`. Convert to `format`, and trim everything before the first sample over 1% of the peak.
-- No `medium.wav`: accent × 0.6. Subdivision: beat × 0.5.
-- Accent or beat missing or unreadable: generate all four, so the set matches. 30 ms decaying sines: strong 1760 Hz at 0.9, medium 1480 Hz at 0.7, weak 1175 Hz at 0.55, subdivision 880 Hz at 0.3.
+- `Resources/Clicks/click.wav` (CC0, supplied by Brad) or, if it's missing or unreadable, a generated 30 ms tick. Convert to `format`, and trim everything before the first sample over 1% of the peak.
+- All four sounds come from it, as pitch and peak level: strong ×2 at 1, medium ×1.5 at 0.8, weak ×1 at 0.65, subdivision ×1 at 0.3.
 - One lock covers `play`, `suspend` and `resume`. `play` does nothing while suspended or if the engine isn't running, starts the node if needed, and schedules with `.interrupts`.
 
 - [ ] **Step 1: Failing tests**
-  - `missingSamplesAreGenerated`: a nil folder, an empty folder, and one with a corrupt `accent.wav` each give four non-silent buffers.
-  - `bundledSamplesAreTrimmed`: write a WAV with 0.1s of silence then a tone as both files. The first frame is over 1% of the peak, and medium's peak is 0.6 × strong's, within 0.01.
+  - `aMissingSampleIsReplacedByATick`: a nil folder, an empty one, and one with a corrupt `click.wav` each give four non-silent buffers.
+  - `theSampleStartsWithItsSound`: a WAV with 0.1s of silence then a tone. The first frame is over 1% of the peak, and weak keeps the tone's length and pitch.
+  - `accentsArePitchedUpAndLouder`, for both the sample and the tick.
+  - `theShippedSampleLoads`: the repo's own file isn't replaced by the tick.
   - `playingWhileTheEngineIsStoppedDoesNothing`: a stopped `AVAudioEngine`. `play` doesn't crash and `playCount == 0`.
   - `clicksSurviveAnExport`: on a `PlaybackEngine`, export a short WAV, then `clickPlayer.play(.strong)` raises `playCount` by 1.
 - [ ] **Step 2:** Fails.
-- [ ] **Step 3:** Implement. `PlaybackEngine` gets `let clickPlayer: ClickPlayer`, created before its first `engine.start()`. Call `suspend()` and `resume()` around the engine changes in `attachHostedInstrument`, `detachHostedInstrument` and `renderOffline`, on its failure path too. `package_app.sh` copies `Resources/Clicks/*.wav` into `Contents/Resources/Clicks/` when the folder exists.
-- [ ] **Step 4:** Full suite passes. Commit: `Click player with bundled samples or generated ticks`.
+- [ ] **Step 3:** Implement. `PlaybackEngine` gets `let clickPlayer: ClickPlayer`, created before its first `engine.start()`. Call `suspend()` and `resume()` around the engine changes in `attachHostedInstrument`, `detachHostedInstrument` and `renderOffline`, on its failure path too. `package_app.sh` copies `Resources/Clicks/click.wav` into `Contents/Resources/Clicks/`, and the README credits it.
+- [ ] **Step 4:** Full suite passes. Commit: `Click player, with a bundled click pitched for accents`.
 
 ### Task 7: Engine
 
@@ -326,7 +327,3 @@ final class ClickPlayer: @unchecked Sendable {
   - By ear: a march with a pickup, a jig, a 2/2 reel and a mixed set. Each with a part loop and a whole loop, and with a SoundFont and a plugin.
   - Count-in with and without the E lead-in and the metronome.
 - [ ] **Step 6:** Commit: `Metronome controls and time signature in the header`.
-
-### When Brad's samples arrive
-
-Add the WAVs to `Resources/Clicks/`, check that the license allows redistribution, add the credit to the README's Credits, package, and listen. If they aren't CC0, change the README's "The bundled samples are CC0" line. Nothing above waits on this.

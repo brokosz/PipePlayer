@@ -246,6 +246,7 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
     private let engine = AVAudioEngine()
     private let sampler: AVAudioUnitSampler
     private var hostedInstrument: AVAudioUnitMIDIInstrument?
+    let clickPlayer: ClickPlayer
     private let midiOutput = MIDIOutputManager()
     private let scheduler = PlaybackScheduler()
 
@@ -306,6 +307,7 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
         self.sampler = sampler
         engine.attach(sampler)
         engine.connect(sampler, to: engine.mainMixerNode, format: nil)
+        clickPlayer = ClickPlayer(engine: engine)
         do {
             try engine.start()
         } catch {
@@ -472,6 +474,8 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
         // restart from the playhead afterwards.
         scheduler.stop()
         silenceAllNotes()
+        clickPlayer.suspend()
+        defer { clickPlayer.resume() }
         engine.pause()
         if let old = hostedInstrument {
             engine.disconnectNodeOutput(old)
@@ -492,6 +496,8 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
         guard let old = hostedInstrument else { return }
         scheduler.stop()
         silenceAllNotes()
+        clickPlayer.suspend()
+        defer { clickPlayer.resume() }
         engine.pause()
         engine.disconnectNodeOutput(old)
         engine.detach(old)
@@ -1155,6 +1161,9 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
         outputFile: AVAudioFile,
         wasEngineRunning: Bool
     ) -> Result<Void, Error> {
+        clickPlayer.suspend()
+        // Set first, so it runs last: once the engine is back.
+        defer { clickPlayer.resume() }
         engine.stop()
         let maxFrames: AVAudioFrameCount = 4096
         do {

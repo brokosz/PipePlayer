@@ -17,7 +17,7 @@ Show the meter of the tune being played, and add a click that follows it. I take
 - Clicks go through `PlaybackScheduler` and have their own sound source.
 - Clicks don't go to MIDI Out or exports.
 - Tests for the click grid come first.
-- Brad will find click samples to ship in the app.
+- The click is one CC0 sample Brad picked, pitched up for accents.
 - An optional count-in of clicks before the tune, like the E lead-in.
 
 ## Non-goals
@@ -109,11 +109,10 @@ Added after the first approval, at Brad's request.
 ## Click sound
 
 - One player node per `PlaybackEngine`, connected to the main mixer.
-- **Bundled samples**, supplied by Brad: short, dry WAVs for the accent and the normal beat, and optionally a medium one. Their license must allow redistribution, and any credit it asks for ships with the app.
-  - They go in `Resources/Clicks/`. `package_app.sh` only copies the icon and `.sf2` files today, so it needs to copy these too. Credits go in the README, like the bagpipe samples.
-  - With no medium sample, medium is the accent sample played quieter. Subdivisions are the normal sample, quieter still. **(mine)**
-  - They're trimmed so the sound starts on the first frame. Leading silence would make every click late.
-- **Fallback:** ticks generated in code, differing in pitch as well as loudness, when the samples aren't there or can't be read. That covers `swift run`, tests, and the time before the samples arrive.
+- **One bundled click**, chosen by Brad: `Resources/Clicks/click.wav`, [MPC Metronome click](https://freesound.org/people/trader_one/sounds/684106/) by trader_one, CC0. `package_app.sh` copies it into the app, and the README credits it.
+  - All four sounds are made from it: strong is pitched up an octave, medium a fifth, weak and subdivision play as recorded. Each is quieter than the one before. **(mine: the exact pitches and levels)**
+  - Any silence at the front is trimmed. It would make every click late.
+- **Fallback:** a tick generated in code, pitched the same way, when the sample isn't there or can't be read. That covers `swift run` and tests.
 - Click volume is the node's own volume. The main volume applies on top.
 - It plays through the Mac with MIDI Out on.
 - Pausing, stopping or restarting the audio engine (plugin swaps, exports) also stops the node. Starting a node while the engine isn't running crashes, so every restart path has to bring it back, and only once the engine is running.
@@ -167,7 +166,7 @@ Then:
 - Loops: one click at the seam, not zero or two, for part, tune-in-set and whole-tune loops. Lead-in only on the first pass.
 - Count-in: 1 and 2 bars in 4/4 and 6/8, with a pickup, with the lead-in on, with the metronome off, and not from mid-tune or in a part loop.
 - Isolation: no clicks in `events`, over MIDI Out or in the export timeline.
-- Click sound: missing or unreadable samples fall back to generated ticks.
+- Click sound: accents are higher and louder, and a missing or unreadable sample falls back to a generated tick.
 - Accents and settings: each pattern, custom per beat count, saved and restored.
 
 Then listen in the app: a march with a pickup, a jig, a reel in 2/2, and a mixed set, each looped, and with a plugin and a SoundFont.
@@ -178,4 +177,4 @@ macOS 13+, one `PlaybackEngine` per tab, scheduler callbacks on a background thr
 
 ## Left to the builder
 
-Type names, whether the settings join `SoundSettings` or get their own object, how settings are read safely from the scheduler thread, the fallback tick waveforms, and exact popover spacing.
+Type names, whether the settings join `SoundSettings` or get their own object, how settings are read safely from the scheduler thread, the fallback tick's waveform, and exact popover spacing.

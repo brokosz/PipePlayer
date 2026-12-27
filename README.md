@@ -106,6 +106,11 @@ Freesound, released under
 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). CC0 doesn't
 require credit; it's given anyway. Thank you.
 
+The metronome's click is
+[MPC Metronome click](https://freesound.org/people/trader_one/sounds/684106/)
+by [trader_one](https://freesound.org/people/trader_one/) on Freesound, also
+CC0 1.0.
+
 ## License
 
 MIT. See [LICENSE](LICENSE). The bundled samples are CC0 (see Credits).
