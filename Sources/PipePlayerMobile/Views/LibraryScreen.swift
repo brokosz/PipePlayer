@@ -76,7 +76,7 @@ struct LibraryScreen: View {
         ) { item in
             Button("Delete", role: .destructive) { model.delete(item) }
         } message: { _ in
-            Text("This removes it from every device.")
+            Text(model.isInICloud ? "This removes it from all your devices." : "This removes it from this device.")
         }
     }
 

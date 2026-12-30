@@ -158,52 +158,72 @@ struct PracticeScreen: View {
             }
         }
         ToolbarItem(placement: .primaryAction) {
-            Menu { menu } label: { Label("More", systemImage: "ellipsis.circle") }
+            Steady(menuContents) { contents in
+                Menu { menu(contents) } label: { Label("More", systemImage: "ellipsis.circle") }
+            }
         }
     }
 
-    @ViewBuilder private var menu: some View {
+    private struct MenuContents: Equatable, Sendable {
+        struct Part: Equatable, Sendable { let position: Int, number: Int }
+        struct Harmony: Equatable, Sendable, Identifiable { let id: String, name: String }
+        let parts: [Part]
+        let harmonies: [Harmony]
+        let isSet: Bool, isLocked: Bool, hasTune: Bool
+        let title: String
+        let url: URL?
+    }
+
+    private var menuContents: MenuContents {
+        MenuContents(
+            parts: engine.partTimeline.enumerated().filter { $0.element.tuneIndex == engine.currentSegmentIndex }
+                .map { .init(position: $0.offset, number: $0.element.partIndex + 1) },
+            harmonies: engine.currentVoices.filter { state.isHarmony($0.id) }.map { .init(id: $0.id, name: $0.name) },
+            isSet: state.isSet, isLocked: state.isSetLocked, hasTune: !engine.segments.isEmpty,
+            title: model.title, url: state.currentURL
+        )
+    }
+
+    @ViewBuilder private func menu(_ contents: MenuContents) -> some View {
         Section {
             Button("Sound…", systemImage: "speaker.wave.2") { sheet = .sound }
             Button("Metronome Options…", systemImage: "metronome") { sheet = .metronome }
-            let parts = engine.partTimeline.enumerated().filter { $0.element.tuneIndex == engine.currentSegmentIndex }
-            if parts.count > 1 {
+            if contents.parts.count > 1 {
                 Menu("Loop up to Part", systemImage: "repeat") {
-                    ForEach(parts, id: \.offset) { item in
-                        Button("Part \(item.element.partIndex + 1)") { engine.extendPartLoop(to: item.offset) }
+                    ForEach(contents.parts, id: \.position) { part in
+                        Button("Part \(part.number)") { engine.extendPartLoop(to: part.position) }
                     }
                 }
             }
         }
         Section {
-            if state.isSet {
-                if !state.isSetLocked {
+            if contents.isSet {
+                if !contents.isLocked {
                     Button("Add Tunes…", systemImage: "plus") { sheet = .addTunes }
-                    Button("Rename Set…", systemImage: "pencil") { newName = model.title; isRenaming = true }
+                    Button("Rename Set…", systemImage: "pencil") { newName = contents.title; isRenaming = true }
                 }
             } else {
                 Button("Tune Details…", systemImage: "pencil") { sheet = .details }
                 Button("Make a Set from This Tune", systemImage: "music.note.list") { model.makeSetFromTune() }
             }
-            if !engine.segments.isEmpty, !state.isSetLocked {
+            if contents.hasTune, !contents.isLocked {
                 Button("Add Harmony…", systemImage: "plus") { sheet = .harmony }
-                let harmonies = engine.currentVoices.filter { state.isHarmony($0.id) }
-                if !harmonies.isEmpty {
+                if !contents.harmonies.isEmpty {
                     Menu("Remove Harmony", systemImage: "minus") {
-                        ForEach(harmonies) { voice in Button(voice.name) { state.removeHarmony(voiceID: voice.id) } }
+                        ForEach(contents.harmonies) { voice in Button(voice.name) { state.removeHarmony(voiceID: voice.id) } }
                     }
                 }
             }
         }
         Section {
-            if !engine.segments.isEmpty {
+            if contents.hasTune {
                 Menu("Export Audio", systemImage: "waveform") {
                     ForEach(AudioExportFormat.allCases) { format in
                         Button(format.displayName) { engine.pause(); sheet = .export(format) }
                     }
                 }
             }
-            if let url = state.currentURL { ShareLink(item: url) { Label(state.isSet ? "Share Set…" : "Share Tune…", systemImage: "square.and.arrow.up") } }
+            if let url = contents.url { ShareLink(item: url) { Label(contents.isSet ? "Share Set…" : "Share Tune…", systemImage: "square.and.arrow.up") } }
             Link(destination: userGuide) { Label("User Guide", systemImage: "questionmark.circle") }
         }
     }

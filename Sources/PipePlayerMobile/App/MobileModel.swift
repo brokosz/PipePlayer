@@ -24,10 +24,13 @@ final class MobileModel: ObservableObject {
     private var interruptions: AudioInterruptions
     private let session = AudioSession()
     private var iCloudFolder: URL?
+    /// Files opened before it's known where the library is. Nil once it is.
+    private var waitingFiles: [URL]? = []
     private var query: NSMetadataQuery?
     private var watches: Set<AnyCancellable> = []
     private var stateWatches: Set<AnyCancellable> = []
     private static let declinedICloudKey = "PipePlayer.declinedICloud"
+    private static let usedICloudKey = "PipePlayer.usedICloud"
 
     init() {
         AppState.deviceName = UIDevice.current.model
@@ -77,6 +80,10 @@ final class MobileModel: ObservableObject {
 
     /// Copies files into the library and opens the last.
     func importAndOpen(_ urls: [URL]) {
+        if waitingFiles != nil {
+            waitingFiles? += urls
+            return
+        }
         if let url = bringIn(urls).last { open(url) }
     }
 
@@ -84,7 +91,7 @@ final class MobileModel: ObservableObject {
     func bringIn(_ urls: [URL]) -> [URL] {
         var copies: [URL] = []
         var problems: [String] = []
-        let inbox = URL.documentsDirectory.appendingPathComponent("Inbox")
+        let inbox = URL.documentsDirectory.appendingPathComponent(LibraryFolder.inboxName)
         for url in urls {
             do { copies.append(try Importer.importFile(at: url, into: library.root, inbox: inbox)) } catch { problems.append(error.localizedDescription) }
         }
@@ -202,14 +209,24 @@ final class MobileModel: ObservableObject {
     }
 
     private func found(iCloud folder: URL?) {
-        guard let folder else { return }
         iCloudFolder = folder
-        if library.items.isEmpty {
-            use(folder)
-        } else if !UserDefaults.standard.bool(forKey: Self.declinedICloudKey) {
-            offersICloud = true
+        let defaults = UserDefaults.standard
+        library.refresh()
+        switch LibraryFolder.Home.choose(
+            foundICloud: folder != nil, usedICloud: defaults.bool(forKey: Self.usedICloudKey),
+            hasTunesOnDevice: LibraryFolder.hasTunes(library), declined: defaults.bool(forKey: Self.declinedICloudKey)
+        ) {
+        case .onDevice: break
+        case .ask: offersICloud = true
+        // Any added while iCloud was away go with it.
+        case .iCloud: moveToICloud()
         }
+        let files = waitingFiles ?? []
+        waitingFiles = nil
+        if !files.isEmpty { importAndOpen(files) }
     }
+
+    var isInICloud: Bool { library.root == iCloudFolder }
 
     /// iCloud Drive is there, but the library isn't in it.
     var canMoveToICloud: Bool { iCloudFolder != nil && library.root != iCloudFolder }
@@ -219,7 +236,7 @@ final class MobileModel: ObservableObject {
         attempt {
             leftScreen()
             close()
-            try LibraryFolder.moveContents(of: library.root, to: folder)
+            try LibraryFolder.moveContents(of: library.root, to: folder, leaving: LibraryFolder.inboxName)
             use(folder)
         }
         library.refresh()
@@ -230,6 +247,7 @@ final class MobileModel: ObservableObject {
     }
 
     private func use(_ folder: URL) {
+        UserDefaults.standard.set(true, forKey: Self.usedICloudKey)
         library = Library(root: folder)
         memory = TuneMemory(root: folder)
         watch(library)

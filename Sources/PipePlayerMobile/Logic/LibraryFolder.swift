@@ -4,8 +4,28 @@ import PipePlayerCore
 /// Where the library is: the app's iCloud Drive folder ("PipePlayer" in
 /// Files and Finder), or a folder on the device without iCloud.
 package enum LibraryFolder {
+    /// Where the library should be, once it's known whether there's iCloud.
+    package enum Home: Equatable {
+        case onDevice, iCloud, ask
+
+        package static func choose(foundICloud: Bool, usedICloud: Bool, hasTunesOnDevice: Bool, declined: Bool) -> Home {
+            guard foundICloud else { return .onDevice }
+            if usedICloud || !hasTunesOnDevice { return .iCloud }
+            return declined ? .onDevice : .ask
+        }
+    }
+
     package static var onDevice: URL {
         FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+    }
+
+    /// Where iOS puts files other apps send, inside `onDevice`. Not part of
+    /// the library: `Importer` brings them in.
+    package static let inboxName = "Inbox"
+
+    @MainActor
+    package static func hasTunes(_ library: Library) -> Bool {
+        library.items.contains { $0.folder != inboxName }
     }
 
     /// Nil without iCloud. Slow the first time, so call it off the main thread.
@@ -17,9 +37,9 @@ package enum LibraryFolder {
     }
 
     /// Moves every file across, folders and all. One whose name is taken
-    /// there gets a number, so neither is lost.
-    package static func moveContents(of old: URL, to new: URL) throws {
-        for file in try FileManager.default.contentsOfDirectory(at: old, includingPropertiesForKeys: [.isDirectoryKey], options: .skipsHiddenFiles) {
+    /// there gets a number, so neither is lost. The one named `leaving` stays.
+    package static func moveContents(of old: URL, to new: URL, leaving: String? = nil) throws {
+        for file in try FileManager.default.contentsOfDirectory(at: old, includingPropertiesForKeys: [.isDirectoryKey], options: .skipsHiddenFiles) where file.lastPathComponent != leaving {
             if (try? file.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true {
                 let folder = new.appendingPathComponent(file.lastPathComponent, isDirectory: true)
                 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

@@ -49,7 +49,8 @@ struct TimeSlider: View {
     }
 
     private static func clock(_ time: TimeInterval) -> String {
-        String(format: "%d:%02d", Int(time) / 60, Int(time) % 60)
+        let total = Int(time.rounded())
+        return String(format: "%d:%02d", total / 60, total % 60)
     }
 }
 
@@ -223,16 +224,29 @@ struct VoiceMutes: View {
     @ObservedObject var state: AppState
     @ObservedObject var engine: PlaybackEngine
 
+    private struct Row: Equatable, Sendable, Identifiable {
+        let id: String, name: String
+        let isMuted: Bool, isRemovable: Bool
+    }
+
     var body: some View {
+        let rows = engine.currentVoices.map { voice in
+            Row(id: voice.id, name: voice.name, isMuted: engine.mutedVoiceIDs.contains(voice.id),
+                isRemovable: state.isHarmony(voice.id) && !state.isSetLocked)
+        }
+        Steady(rows) { list($0) }
+    }
+
+    private func list(_ rows: [Row]) -> some View {
         VStack(spacing: 4) {
-            ForEach(engine.currentVoices) { voice in
+            ForEach(rows) { voice in
                 Toggle(voice.name, isOn: Binding(
-                    get: { !engine.mutedVoiceIDs.contains(voice.id) },
+                    get: { !voice.isMuted },
                     set: { engine.setVoiceMuted(id: voice.id, muted: !$0) }
                 ))
                 .frame(minHeight: 44)
                 .contextMenu {
-                    if state.isHarmony(voice.id), !state.isSetLocked {
+                    if voice.isRemovable {
                         Button("Remove Harmony", systemImage: "trash", role: .destructive) { state.removeHarmony(voiceID: voice.id) }
                     }
                 }

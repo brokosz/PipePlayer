@@ -11,26 +11,42 @@ struct SetTuneList: View {
     @State private var isAdding = false
     @State private var harmonyFor: UUID?
 
+    private struct Row: Equatable, Sendable, Identifiable {
+        let id: UUID
+        let number: Int
+        let title: String
+        let harmonies: [String]
+        let problem: String?
+        let tempo: Int?
+        let isCurrent: Bool, isPlaying: Bool, canMoveUp: Bool, canMoveDown: Bool
+    }
+
+    private struct Contents: Equatable, Sendable {
+        let rows: [Row]
+        let isLocked: Bool
+    }
+
     var body: some View {
-        let entries = state.setList?.entries ?? []
-        let locked = state.isSetLocked
-        List {
-            ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
-                row(index + 1, entry)
-                    .swipeActions {
-                        if !locked { Button("Remove", systemImage: "minus.circle", role: .destructive) { state.removeFromSet(id: entry.id) } }
-                    }
-                    .contextMenu { if !locked { menu(entry) } }
+        Steady(Contents(rows: rows, isLocked: state.isSetLocked)) { contents in
+            let locked = contents.isLocked
+            List {
+                ForEach(contents.rows) { row in
+                    view(of: row, locked: locked)
+                        .swipeActions {
+                            if !locked { Button("Remove", systemImage: "minus.circle", role: .destructive) { state.removeFromSet(id: row.id) } }
+                        }
+                        .contextMenu { if !locked { menu(row) } }
+                }
+                // nil turns dragging off while locked.
+                .onMove(perform: locked ? nil : { state.moveSetEntries(from: $0, to: $1) })
+                if !locked {
+                    Button("Add Tunes…", systemImage: "plus") { isAdding = true }.frame(minHeight: 32)
+                }
             }
-            // nil turns dragging off while locked.
-            .onMove(perform: locked ? nil : { state.moveSetEntries(from: $0, to: $1) })
-            if !locked {
-                Button("Add Tunes…", systemImage: "plus") { isAdding = true }.frame(minHeight: 32)
+            .listStyle(.plain)
+            .overlay {
+                if contents.rows.isEmpty, locked { ContentUnavailableView("The set is locked", systemImage: "lock") }
             }
-        }
-        .listStyle(.plain)
-        .overlay {
-            if entries.isEmpty, locked { ContentUnavailableView("The set is locked", systemImage: "lock") }
         }
         .sheet(isPresented: $isAdding) {
             TunePicker(title: "Add Tunes", model: model) { state.addToSet(urls: $0) }
@@ -43,16 +59,14 @@ struct SetTuneList: View {
         }
     }
 
-    @ViewBuilder private func menu(_ entry: SetList.Entry) -> some View {
-        Button("Move Up", systemImage: "arrow.up") { state.moveSetEntry(entry.id, by: -1) }
-            .disabled(!state.canMoveSetEntry(entry.id, by: -1))
-        Button("Move Down", systemImage: "arrow.down") { state.moveSetEntry(entry.id, by: 1) }
-            .disabled(!state.canMoveSetEntry(entry.id, by: 1))
-        Button("Add Harmony…", systemImage: "plus") { harmonyFor = entry.id }
-        ForEach(Array(state.harmonyNames(ofEntry: entry.id).enumerated()), id: \.offset) { index, name in
-            Button("Remove \(name)", systemImage: "minus") { state.removeHarmony(at: index, fromEntry: entry.id) }
+    @ViewBuilder private func menu(_ row: Row) -> some View {
+        Button("Move Up", systemImage: "arrow.up") { state.moveSetEntry(row.id, by: -1) }.disabled(!row.canMoveUp)
+        Button("Move Down", systemImage: "arrow.down") { state.moveSetEntry(row.id, by: 1) }.disabled(!row.canMoveDown)
+        Button("Add Harmony…", systemImage: "plus") { harmonyFor = row.id }
+        ForEach(Array(row.harmonies.enumerated()), id: \.offset) { index, name in
+            Button("Remove \(name)", systemImage: "minus") { state.removeHarmony(at: index, fromEntry: row.id) }
         }
-        Button("Remove from Set", systemImage: "trash", role: .destructive) { state.removeFromSet(id: entry.id) }
+        Button("Remove from Set", systemImage: "trash", role: .destructive) { state.removeFromSet(id: row.id) }
     }
 
     private func jump(to id: UUID) {
@@ -60,47 +74,54 @@ struct SetTuneList: View {
         engine.seek(to: engine.segmentStarts[segment])
     }
 
-    private func row(_ number: Int, _ entry: SetList.Entry) -> some View {
-        let segment = state.segmentIndex(ofEntry: entry.id)
-        let problem = state.entryProblems[entry.id]
-        let isCurrent = segment != nil && segment == engine.currentSegmentIndex
-        let isPlaying = isCurrent && engine.state == .playing
-        let harmonies = state.harmonyNames(ofEntry: entry.id)
-        let tempo = segment.flatMap { index -> Int? in
-            guard engine.segments.indices.contains(index) else { return nil }
-            return Int((engine.segments[index].tempo / engine.segments[index].displayTempoScaleFactor).rounded())
+    private var rows: [Row] {
+        (state.setList?.entries ?? []).enumerated().map { index, entry in
+            let segment = state.segmentIndex(ofEntry: entry.id)
+            let isCurrent = segment != nil && segment == engine.currentSegmentIndex
+            return Row(
+                id: entry.id, number: index + 1, title: title(of: entry, segment: segment),
+                harmonies: state.harmonyNames(ofEntry: entry.id), problem: state.entryProblems[entry.id],
+                tempo: segment.flatMap { index -> Int? in
+                    guard engine.segments.indices.contains(index) else { return nil }
+                    return Int((engine.segments[index].tempo / engine.segments[index].displayTempoScaleFactor).rounded())
+                },
+                isCurrent: isCurrent, isPlaying: isCurrent && engine.state == .playing,
+                canMoveUp: state.canMoveSetEntry(entry.id, by: -1), canMoveDown: state.canMoveSetEntry(entry.id, by: 1)
+            )
         }
-        let title = title(of: entry, segment: segment)
-        return Button { jump(to: entry.id) } label: {
+    }
+
+    private func view(of row: Row, locked: Bool) -> some View {
+        Button { jump(to: row.id) } label: {
             HStack(spacing: 10) {
-                Text("\(number)").monospacedDigit().foregroundStyle(.secondary)
+                Text("\(row.number)").monospacedDigit().foregroundStyle(.secondary)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title).fontWeight(isCurrent ? .semibold : .regular)
-                    ForEach(Array(harmonies.enumerated()), id: \.offset) { Text("+ \($0.element)").font(.caption).foregroundStyle(.secondary) }
-                    if let problem { Text(problem).font(.caption).foregroundStyle(.secondary) }
+                    Text(row.title).fontWeight(row.isCurrent ? .semibold : .regular)
+                    ForEach(Array(row.harmonies.enumerated()), id: \.offset) { Text("+ \($0.element)").font(.caption).foregroundStyle(.secondary) }
+                    if let problem = row.problem { Text(problem).font(.caption).foregroundStyle(.secondary) }
                 }
                 Spacer()
-                if isCurrent {
-                    Image(systemName: isPlaying ? "speaker.wave.2.fill" : "speaker.fill").foregroundStyle(.tint)
+                if row.isCurrent {
+                    Image(systemName: row.isPlaying ? "speaker.wave.2.fill" : "speaker.fill").foregroundStyle(.tint)
                 }
-                if let tempo { Text("\(tempo)").monospacedDigit().foregroundStyle(.secondary) }
+                if let tempo = row.tempo { Text("\(tempo)").monospacedDigit().foregroundStyle(.secondary) }
             }
             .frame(minHeight: 32)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .opacity(problem == nil ? 1 : 0.5)
+        .opacity(row.problem == nil ? 1 : 0.5)
         .accessibilityElement(children: .ignore)
         .accessibilityAddTraits(.isButton)
         .accessibilityLabel(SpokenText.setRow(
-            number, title: title, harmonies: harmonies, problem: problem, tempo: tempo,
-            state: isCurrent ? (isPlaying ? "playing" : "current") : nil
+            row.number, title: row.title, harmonies: row.harmonies, problem: row.problem, tempo: row.tempo,
+            state: row.isCurrent ? (row.isPlaying ? "playing" : "current") : nil
         ))
-        .accessibilityAction { jump(to: entry.id) }
+        .accessibilityAction { jump(to: row.id) }
         .accessibilityActions {
-            if !state.isSetLocked {
-                if state.canMoveSetEntry(entry.id, by: -1) { Button("Move Up") { state.moveSetEntry(entry.id, by: -1) } }
-                if state.canMoveSetEntry(entry.id, by: 1) { Button("Move Down") { state.moveSetEntry(entry.id, by: 1) } }
+            if !locked {
+                if row.canMoveUp { Button("Move Up") { state.moveSetEntry(row.id, by: -1) } }
+                if row.canMoveDown { Button("Move Down") { state.moveSetEntry(row.id, by: 1) } }
             }
         }
     }

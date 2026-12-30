@@ -68,6 +68,37 @@ struct LibraryTests {
         #expect(state.setList?.name == "Untitled Set 2")
     }
 
+    @Test func aLibraryInICloudStaysThere() {
+        func home(found: Bool = true, used: Bool = false, tunes: Bool = false, declined: Bool = false) -> LibraryFolder.Home {
+            .choose(foundICloud: found, usedICloud: used, hasTunesOnDevice: tunes, declined: declined)
+        }
+        #expect(home() == .iCloud)
+        #expect(home(tunes: true) == .ask)
+        #expect(home(tunes: true, declined: true) == .onDevice)
+        #expect(home(found: false) == .onDevice)
+        // Tunes left on the device don't bring the library back to it.
+        #expect(home(used: true, tunes: true) == .iCloud)
+        #expect(home(used: true, tunes: true, declined: true) == .iCloud)
+        #expect(home(found: false, used: true) == .onDevice)
+    }
+
+    @Test func aFileJustSentStaysPutWhileTheLibraryMoves() throws {
+        let old = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let new = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { for folder in [old, new] { try? FileManager.default.removeItem(at: folder) } }
+        let inbox = old.appendingPathComponent("Inbox")
+        for folder in [inbox, new] { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
+        try Data("sent".utf8).write(to: inbox.appendingPathComponent("Sent.abc"))
+        #expect(!LibraryFolder.hasTunes(Library(root: old)))
+        try Data("mine".utf8).write(to: old.appendingPathComponent("Mine.abc"))
+        #expect(LibraryFolder.hasTunes(Library(root: old)))
+
+        try LibraryFolder.moveContents(of: old, to: new, leaving: LibraryFolder.inboxName)
+
+        #expect(FileManager.default.fileExists(atPath: inbox.appendingPathComponent("Sent.abc").path))
+        #expect(try FileManager.default.contentsOfDirectory(atPath: new.path) == ["Mine.abc"])
+    }
+
     @Test func movesALibraryWithoutLosingAnything() throws {
         let old = try scratchFolder(), new = try scratchFolder()
         try writeTune("ours", to: old.appendingPathComponent("Reel.abc"))
