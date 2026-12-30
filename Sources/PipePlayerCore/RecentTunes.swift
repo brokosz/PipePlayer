@@ -79,11 +79,18 @@ extension URL {
     /// back spelled differently (symlinks, case) than the URL it was made
     /// from.
     package func isSameFile(as other: URL) -> Bool {
-        let key: Set<URLResourceKey> = [.fileResourceIdentifierKey]
-        if let a = try? resourceValues(forKeys: key).fileResourceIdentifier,
-           let b = try? other.resourceValues(forKeys: key).fileResourceIdentifier {
+        if let a = currentFileIdentifier, let b = other.currentFileIdentifier {
             return a.isEqual(b)
         }
         return resolvingSymlinksInPath().path == other.resolvingSymlinksInPath().path
+    }
+
+    /// Read from the disk each time. A URL remembers its identifier until the
+    /// run loop next turns, and an atomic save puts a new file at the path,
+    /// so a URL asked before and after a save would stop matching itself.
+    private var currentFileIdentifier: (any NSCopying & NSSecureCoding & NSObjectProtocol)? {
+        var url = self
+        url.removeCachedResourceValue(forKey: .fileResourceIdentifierKey)
+        return try? url.resourceValues(forKeys: [.fileResourceIdentifierKey]).fileResourceIdentifier
     }
 }
