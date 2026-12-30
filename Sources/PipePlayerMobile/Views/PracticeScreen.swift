@@ -119,13 +119,19 @@ struct PracticeScreen: View {
         let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout(spacing: 6))
         layout {
             if let type = tune?.displayType { Text(type).fixedSize(horizontal: !textSize.isAccessibilitySize, vertical: false) }
+            if tune?.displayType != nil, meter != nil { dot }
             if let meter { Text(meter).fixedSize().accessibilityLabel("Time signature \(meter)") }
             if let composer = tune?.composer, !composer.isEmpty {
+                if tune?.displayType != nil || meter != nil { dot }
                 Text(composer).lineLimit(textSize.isAccessibilitySize ? nil : 1).accessibilityLabel("Composer \(composer)")
             }
         }
         .font(.subheadline)
         .foregroundStyle(.secondary)
+    }
+
+    @ViewBuilder private var dot: some View {
+        if !textSize.isAccessibilitySize { Text("·").foregroundStyle(.tertiary).accessibilityHidden(true) }
     }
 
     private func controls(withSlider: Bool) -> some View {

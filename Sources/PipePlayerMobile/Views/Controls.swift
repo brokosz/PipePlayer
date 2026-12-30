@@ -30,10 +30,12 @@ struct TimeSlider: View {
                 engine.seek(to: target)
                 dragged = nil
             }
-            .accessibilityLabel("Time")
-            .accessibilityValue(SpokenText.time(time, of: engine.duration))
-            .accessibilityAdjustableAction { direction in
-                engine.seek(to: engine.currentTime + (direction == .increment ? 5 : -5))
+            // The slider's own value is a bare number of seconds.
+            .accessibilityRepresentation {
+                Slider(value: Binding(get: { time }, set: { engine.seek(to: $0) }), in: 0...max(engine.duration, 0.01))
+                    .accessibilityLabel("Time")
+                    .accessibilityValue(SpokenText.time(time, of: engine.duration))
+                    .accessibilityAdjustableAction { engine.seek(to: engine.currentTime + ($0 == .increment ? 5 : -5)) }
             }
             HStack {
                 Text(Self.clock(time))
@@ -157,7 +159,7 @@ struct TransportRow: View {
 
             Button { engine.cycleLoopMode() } label: {
                 VStack(spacing: 1) {
-                    Image(systemName: engine.loopMode == .part ? "repeat.1" : "repeat").font(.title3)
+                    Image(systemName: engine.loopMode == .part && engine.loopedParts?.count == 1 ? "repeat.1" : "repeat").font(.title3)
                     if engine.loopMode != .off { Text(loopName).font(.caption2.weight(.semibold)).lineLimit(1).fixedSize() }
                 }
                 .frame(width: 44, height: 44)

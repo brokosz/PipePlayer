@@ -4,6 +4,7 @@ import SwiftUI
 
 struct RootView: View {
     @ObservedObject var model: MobileModel
+    /// What the sidebar button last chose.
     @AppStorage("sidebarHidden") private var sidebarHidden = false
     @Environment(\.scenePhase) private var scenePhase
 
@@ -40,33 +41,51 @@ struct RootView: View {
         }
     }
 
+    /// Laid out by hand: `NavigationSplitView` floats its sidebar over the
+    /// practice screen, or hides it, as a Duo unfolds, and won't be told
+    /// otherwise.
     private func split(_ layout: PracticeLayout, sidebarWidth: CGFloat) -> some View {
-        NavigationSplitView(columnVisibility: Binding(
-            get: { sidebarHidden ? .detailOnly : .doubleColumn },
-            set: { sidebarHidden = $0 == .detailOnly }
-        )) {
-            NavigationStack(path: Binding(
-                get: { model.sidebarShowsSet && model.state.isSet ? [true] : [] },
-                set: { model.sidebarShowsSet = !$0.isEmpty }
-            )) {
-                LibraryScreen(model: model, library: model.library)
-                    .navigationDestination(for: Bool.self) { _ in
-                        SetTuneList(model: model, state: model.state, engine: model.state.engine)
-                            .navigationTitle(model.title)
-                            .navigationBarTitleDisplayMode(.inline)
-                    }
-            }
-            .navigationSplitViewColumnWidth(sidebarWidth)
-        } detail: {
-            NavigationStack {
-                if model.hasOpenItem {
-                    PracticeScreen(model: model, state: model.state, engine: model.state.engine, layout: layout)
-                } else {
-                    ContentUnavailableView("No Tune Open", systemImage: "music.note", description: Text("Choose a tune or set from the library."))
+        HStack(spacing: 0) {
+            if layout.showsSidebar {
+                NavigationStack(path: Binding(
+                    get: { model.sidebarShowsSet && model.state.isSet ? [true] : [] },
+                    set: { model.sidebarShowsSet = !$0.isEmpty }
+                )) {
+                    LibraryScreen(model: model, library: model.library)
+                        .navigationBarTitleDisplayMode(.inline)
+                        .toolbar { sidebarButton }
+                        .navigationDestination(for: Bool.self) { _ in
+                            SetTuneList(model: model, state: model.state, engine: model.state.engine)
+                                .navigationTitle(model.title)
+                                .navigationBarTitleDisplayMode(.inline)
+                                .toolbar { sidebarButton }
+                        }
                 }
+                .frame(width: sidebarWidth)
+                .overlay(alignment: .trailing) { Divider().ignoresSafeArea() }
+                .transition(.move(edge: .leading))
+            }
+            NavigationStack {
+                Group {
+                    if model.hasOpenItem {
+                        PracticeScreen(model: model, state: model.state, engine: model.state.engine, layout: layout)
+                    } else {
+                        ContentUnavailableView("No Tune Open", systemImage: "music.note", description: Text("Choose a tune or set from the library."))
+                    }
+                }
+                .toolbar { if sidebarHidden { sidebarButton } }
             }
         }
-        .navigationSplitViewStyle(.balanced)
+    }
+
+    private var sidebarButton: some ToolbarContent {
+        ToolbarItem(placement: .topBarLeading) {
+            Button {
+                withAnimation { sidebarHidden.toggle() }
+            } label: {
+                Label(sidebarHidden ? "Show Library" : "Hide Library", systemImage: "sidebar.leading")
+            }
+        }
     }
 
     private func stack(_ layout: PracticeLayout) -> some View {
