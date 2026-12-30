@@ -45,11 +45,22 @@ struct ZipArchiveTests {
         let name = [UInt8](path.utf8)
         let size = claimedSize ?? contents.count
         let method = claimedSize == nil ? 0 : 8
-        let shared = le16(20) + le16(0x800) + le16(method) + le32(0)
-            + le32(Int(crc ?? ZipArchive.crc32(contents))) + le32(contents.count) + le32(size) + le16(name.count) + le16(0)
-        let local = [0x50, 0x4b, 3, 4] + shared + name + [UInt8](contents)
-        let central = [0x50, 0x4b, 1, 2] + le16(20) + shared + le16(0) + le16(0) + le16(0) + le32(0) + le32(0) + name
-        let end = [0x50, 0x4b, 5, 6] + le16(0) + le16(0) + le16(1) + le16(1) + le32(central.count) + le32(local.count) + le16(0)
+        // Lists, not long sums: Xcode 16 gives up working out their types.
+        let shared: [[UInt8]] = [
+            le16(20), le16(0x800), le16(method), le32(0), le32(Int(crc ?? ZipArchive.crc32(contents))),
+            le32(contents.count), le32(size), le16(name.count), le16(0),
+        ]
+        let sharedBytes: [UInt8] = Array(shared.joined())
+        let localParts: [[UInt8]] = [[0x50, 0x4b, 3, 4], sharedBytes, name, [UInt8](contents)]
+        let local: [UInt8] = Array(localParts.joined())
+        let centralParts: [[UInt8]] = [
+            [0x50, 0x4b, 1, 2], le16(20), sharedBytes, le16(0), le16(0), le16(0), le32(0), le32(0), name,
+        ]
+        let central: [UInt8] = Array(centralParts.joined())
+        let endParts: [[UInt8]] = [
+            [0x50, 0x4b, 5, 6], le16(0), le16(0), le16(1), le16(1), le32(central.count), le32(local.count), le16(0),
+        ]
+        let end: [UInt8] = Array(endParts.joined())
         return Data(local + central + end)
     }
 
