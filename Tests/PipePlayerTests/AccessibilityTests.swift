@@ -115,7 +115,13 @@ struct AccessibilityTests {
 
             #expect(tree.first(labelled: "Loop")?.press() == true)
             #expect(state.engine.loopMode == .tune)
-            #expect(tree.first(labelled: "Time")?.increment() == true)
+            // Not the result: macOS 15 moves the slider and still says no.
+            let time = try #require(tree.first(.slider, labelled: "Time"))
+            _ = time.increment()
+            #expect(state.engine.currentTime == 5)
+            _ = time.increment()
+            #expect(state.engine.currentTime == 10)
+            _ = time.decrement()
             #expect(state.engine.currentTime == 5)
         }
     }

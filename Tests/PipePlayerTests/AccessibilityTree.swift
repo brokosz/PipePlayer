@@ -20,6 +20,7 @@ struct AccessibilityTree {
         var summary: String { "\(role) “\(label)” =\(value) \(actions) isElement=\(!isIgnored)" }
 
         @MainActor func increment() -> Bool { (object as AnyObject).accessibilityPerformIncrement?() ?? false }
+        @MainActor func decrement() -> Bool { (object as AnyObject).accessibilityPerformDecrement?() ?? false }
         @MainActor func press() -> Bool { (object as AnyObject).accessibilityPerformPress?() ?? false }
         @MainActor func perform(_ name: String) -> Bool {
             let found: [NSAccessibilityCustomAction]? = (object as AnyObject).accessibilityCustomActions?() ?? nil

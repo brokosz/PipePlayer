@@ -338,6 +338,14 @@ struct TransportControlsView: View {
         tempoShownAtFocus = tempoDraftText
     }
 
+    /// macOS 15 steps a slider by 5% of its range, a big jump in a long
+    /// set: make that 5 seconds. Any other value was asked for.
+    private func spokenSeek(to time: TimeInterval) -> TimeInterval {
+        let change = time - engine.currentTime
+        guard abs(abs(change) - engine.duration * 0.05) < 0.01 else { return time }
+        return engine.currentTime + (change > 0 ? 5 : -5)
+    }
+
     private var scrubber: some View {
         VStack(spacing: 4) {
             Slider(
@@ -356,14 +364,20 @@ struct TransportControlsView: View {
                     if !editing { engine.seek(to: scrubberValue) }
                 }
             )
-            .accessibilityLabel("Time")
-            .accessibilityValue(SpokenText.time(engine.currentTime, of: engine.duration))
-            .accessibilityAdjustableAction { direction in
-                switch direction {
-                case .increment: engine.seek(to: engine.currentTime + 5)
-                case .decrement: engine.seek(to: engine.currentTime - 5)
-                @unknown default: break
-                }
+            // 5 seconds a step. macOS 15 ignores the action on a slider and
+            // sets the value instead: spokenSeek turns that into the same.
+            .accessibilityRepresentation {
+                Slider(value: Binding(get: { engine.currentTime }, set: { engine.seek(to: spokenSeek(to: $0)) }),
+                       in: 0...max(engine.duration, 0.01))
+                    .accessibilityLabel("Time")
+                    .accessibilityValue(SpokenText.time(engine.currentTime, of: engine.duration))
+                    .accessibilityAdjustableAction { direction in
+                        switch direction {
+                        case .increment: engine.seek(to: engine.currentTime + 5)
+                        case .decrement: engine.seek(to: engine.currentTime - 5)
+                        @unknown default: break
+                        }
+                    }
             }
             HStack {
                 Text(formatted(isScrubbing ? scrubberValue : engine.currentTime))
