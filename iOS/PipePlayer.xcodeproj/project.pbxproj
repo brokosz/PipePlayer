@@ -13,6 +13,13 @@
 		0000000000000000A1000008 /* FreesoundGHB.sf2 in Resources */ = {isa = PBXBuildFile; fileRef = 0000000000000000A1000007 /* FreesoundGHB.sf2 */; };
 		0000000000000000A100000A /* click.wav in Copy click */ = {isa = PBXBuildFile; fileRef = 0000000000000000A1000009 /* click.wav */; };
 		0000000000000000A100000C /* PipePlayerMobile in Frameworks */ = {isa = PBXBuildFile; productRef = 0000000000000000A100000B /* PipePlayerMobile */; };
+		0000000000000000B1000011 /* main.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0000000000000000B1000001 /* main.swift */; };
+		0000000000000000B1000012 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 0000000000000000B1000004 /* Assets.xcassets */; };
+		0000000000000000B1000013 /* AppIcon.icns in Resources */ = {isa = PBXBuildFile; fileRef = 0000000000000000B1000005 /* AppIcon.icns */; };
+		0000000000000000B1000014 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 0000000000000000A1000005 /* PrivacyInfo.xcprivacy */; };
+		0000000000000000B1000015 /* FreesoundGHB.sf2 in Resources */ = {isa = PBXBuildFile; fileRef = 0000000000000000A1000007 /* FreesoundGHB.sf2 */; };
+		0000000000000000B1000016 /* click.wav in Copy click */ = {isa = PBXBuildFile; fileRef = 0000000000000000A1000009 /* click.wav */; };
+		0000000000000000B1000017 /* PipePlayerMac in Frameworks */ = {isa = PBXBuildFile; productRef = 0000000000000000B1000007 /* PipePlayerMac */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -23,6 +30,17 @@
 			dstSubfolderSpec = 7;
 			files = (
 				0000000000000000A100000A /* click.wav in Copy click */,
+			);
+			name = "Copy click";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		0000000000000000B1000024 /* Copy click */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = Clicks;
+			dstSubfolderSpec = 7;
+			files = (
+				0000000000000000B1000016 /* click.wav in Copy click */,
 			);
 			name = "Copy click";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -38,6 +56,12 @@
 		0000000000000000A100000D /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; name = Info.plist; path = App/Info.plist; sourceTree = "<group>"; };
 		0000000000000000A100000E /* PipePlayer.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; name = PipePlayer.entitlements; path = App/PipePlayer.entitlements; sourceTree = "<group>"; };
 		0000000000000000A100000F /* PipePlayer.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = PipePlayer.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		0000000000000000B1000001 /* main.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = main.swift; path = MacApp/main.swift; sourceTree = "<group>"; };
+		0000000000000000B1000002 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; name = Info.plist; path = MacApp/Info.plist; sourceTree = "<group>"; };
+		0000000000000000B1000003 /* PipePlayer.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; name = PipePlayer.entitlements; path = MacApp/PipePlayer.entitlements; sourceTree = "<group>"; };
+		0000000000000000B1000004 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; name = Assets.xcassets; path = ../Resources/Assets.xcassets; sourceTree = "<group>"; };
+		0000000000000000B1000005 /* AppIcon.icns */ = {isa = PBXFileReference; lastKnownFileType = image.icns; name = AppIcon.icns; path = ../Resources/AppIcon.icns; sourceTree = "<group>"; };
+		0000000000000000B1000006 /* PipePlayer.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = PipePlayer.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -49,6 +73,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		0000000000000000B1000022 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				0000000000000000B1000017 /* PipePlayerMac in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -56,6 +88,7 @@
 			isa = PBXGroup;
 			children = (
 				0000000000000000A100000F /* PipePlayer.app */,
+				0000000000000000B1000006 /* PipePlayer.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -70,8 +103,21 @@
 				0000000000000000A1000009 /* click.wav */,
 				0000000000000000A100000D /* Info.plist */,
 				0000000000000000A100000E /* PipePlayer.entitlements */,
+				0000000000000000B1000040 /* MacApp */,
 				0000000000000000A1000010 /* Products */,
 			);
+			sourceTree = "<group>";
+		};
+		0000000000000000B1000040 /* MacApp */ = {
+			isa = PBXGroup;
+			children = (
+				0000000000000000B1000001 /* main.swift */,
+				0000000000000000B1000002 /* Info.plist */,
+				0000000000000000B1000003 /* PipePlayer.entitlements */,
+				0000000000000000B1000004 /* Assets.xcassets */,
+				0000000000000000B1000005 /* AppIcon.icns */,
+			);
+			name = MacApp;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -96,6 +142,27 @@
 			);
 			productName = PipePlayer;
 			productReference = 0000000000000000A100000F /* PipePlayer.app */;
+			productType = "com.apple.product-type.application";
+		};
+		0000000000000000B1000030 /* PipePlayer Mac */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 0000000000000000B1000031 /* Build configuration list for PBXNativeTarget "PipePlayer Mac" */;
+			buildPhases = (
+				0000000000000000B1000021 /* Sources */,
+				0000000000000000B1000022 /* Frameworks */,
+				0000000000000000B1000023 /* Resources */,
+				0000000000000000B1000024 /* Copy click */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = "PipePlayer Mac";
+			packageProductDependencies = (
+				0000000000000000B1000007 /* PipePlayerMac */,
+			);
+			productName = PipePlayer;
+			productReference = 0000000000000000B1000006 /* PipePlayer.app */;
 			productType = "com.apple.product-type.application";
 		};
 /* End PBXNativeTarget section */
@@ -124,6 +191,7 @@
 			projectRoot = "";
 			targets = (
 				0000000000000000A1000017 /* PipePlayer */,
+				0000000000000000B1000030 /* PipePlayer Mac */,
 			);
 		};
 /* End PBXProject section */
@@ -139,6 +207,17 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		0000000000000000B1000023 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				0000000000000000B1000012 /* Assets.xcassets in Resources */,
+				0000000000000000B1000013 /* AppIcon.icns in Resources */,
+				0000000000000000B1000014 /* PrivacyInfo.xcprivacy in Resources */,
+				0000000000000000B1000015 /* FreesoundGHB.sf2 in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -147,6 +226,14 @@
 			buildActionMask = 2147483647;
 			files = (
 				0000000000000000A1000002 /* main.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		0000000000000000B1000021 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				0000000000000000B1000011 /* main.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -236,6 +323,56 @@
 			};
 			name = Release;
 		};
+		0000000000000000B1000032 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = MacApp/PipePlayer.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = Y3452Q6ZZ5;
+				ENABLE_HARDENED_RUNTIME = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = MacApp/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				MARKETING_VERSION = 1.11.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.brokosz.pipeplayer;
+				PRODUCT_MODULE_NAME = PipePlayerStore;
+				PRODUCT_NAME = PipePlayer;
+				SDKROOT = macosx;
+				SUPPORTED_PLATFORMS = macosx;
+			};
+			name = Debug;
+		};
+		0000000000000000B1000033 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = MacApp/PipePlayer.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = Y3452Q6ZZ5;
+				ENABLE_HARDENED_RUNTIME = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = MacApp/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				MARKETING_VERSION = 1.11.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.brokosz.pipeplayer;
+				PRODUCT_MODULE_NAME = PipePlayerStore;
+				PRODUCT_NAME = PipePlayer;
+				SDKROOT = macosx;
+				SUPPORTED_PLATFORMS = macosx;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -257,6 +394,15 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
+		0000000000000000B1000031 /* Build configuration list for PBXNativeTarget "PipePlayer Mac" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				0000000000000000B1000032 /* Debug */,
+				0000000000000000B1000033 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
@@ -270,6 +416,10 @@
 		0000000000000000A100000B /* PipePlayerMobile */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = PipePlayerMobile;
+		};
+		0000000000000000B1000007 /* PipePlayerMac */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = PipePlayerMac;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};
