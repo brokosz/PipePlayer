@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import PipePlayerCore
 
 /// A segmented playback-progress view: one segment per part as the file
 /// writes it, sized by that part's written length (both endings included)

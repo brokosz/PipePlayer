@@ -1,4 +1,5 @@
 import SwiftUI
+import PipePlayerCore
 
 @main
 struct PipePlayerApp: App {
@@ -13,6 +14,7 @@ struct PipePlayerApp: App {
         // Before any tab's engine reads it: a missing plugin or SoundFont
         // falls back to the built-in sound, and Settings says why.
         SoundSettings.shared.validateAtLaunch()
+        FrontTabObserver.shared.start()
     }
 
     var body: some Scene {

@@ -2,6 +2,7 @@ import Testing
 import AVFoundation
 import Foundation
 @testable import PipePlayer
+@testable import PipePlayerCore
 
 // Serialized rather than the default parallel execution: each test spins up
 // a real AVAudioEngine, and the export tests wait on a real (if very short)

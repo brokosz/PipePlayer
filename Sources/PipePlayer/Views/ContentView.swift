@@ -1,5 +1,6 @@
 import SwiftUI
 import UniformTypeIdentifiers
+import PipePlayerCore
 
 struct ContentView: View {
     // Owned here, per window/tab — previously a single instance shared by

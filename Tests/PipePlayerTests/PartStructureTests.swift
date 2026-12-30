@@ -1,6 +1,7 @@
 import Testing
 import Foundation
 @testable import PipePlayer
+@testable import PipePlayerCore
 
 /// Parts, repeats and endings as the file writes them — and the progress
 /// timeline agreeing with what playback schedules.

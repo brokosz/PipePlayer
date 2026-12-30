@@ -1,6 +1,7 @@
 import AVFoundation
 import SwiftUI
 import UniformTypeIdentifiers
+import PipePlayerCore
 
 /// Whether macOS reopens PipePlayer's tabs at launch. Backed by the app's
 /// own `NSQuitAlwaysKeepsWindows`, which overrides the system-wide

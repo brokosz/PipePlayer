@@ -1,5 +1,5 @@
 import Foundation
-import AppKit
+import PipePlayerCore
 
 /// Decides where a file the user asked to open should go. Every open path
 /// — File → Open, Open Recent, drag and drop, Finder — goes through here so
@@ -26,51 +26,6 @@ enum TuneOpener {
         }
         PendingTuneOpens.shared.enqueue(url)
         newTab()
-    }
-}
-
-/// Every live tab's `AppState`, so an open can find a tab already showing
-/// the file. Held weakly — a closed tab drops out on its own.
-@MainActor
-final class OpenTabs {
-    static let shared = OpenTabs()
-
-    private struct WeakRef { weak var state: AppState? }
-    private var refs: [WeakRef] = []
-
-    func register(_ state: AppState) {
-        refs.removeAll { $0.state == nil }
-        refs.append(WeakRef(state: state))
-    }
-
-    /// Called when a tab's window closes. SwiftUI can keep a closed tab's
-    /// state alive for a while; left registered, a file opened from Finder
-    /// could be "focused" in, or loaded into, a window that's gone.
-    func unregister(_ state: AppState) {
-        refs.removeAll { $0.state == nil || $0.state === state }
-    }
-
-    var all: [AppState] {
-        refs.removeAll { $0.state == nil }
-        return refs.compactMap(\.state)
-    }
-
-    var hasTabs: Bool {
-        refs.removeAll { $0.state == nil }
-        return !refs.isEmpty
-    }
-
-    /// A tab with nothing in it, if there is one.
-    var firstEmptyTab: AppState? {
-        refs.removeAll { $0.state == nil }
-        return refs.lazy.compactMap(\.state).first { $0.isEmptyTab }
-    }
-
-    func tab(showing url: URL) -> AppState? {
-        refs.removeAll { $0.state == nil }
-        return refs.lazy.compactMap(\.state).first { state in
-            state.currentURL.map { $0.isSameFile(as: url) } ?? false
-        }
     }
 }
 

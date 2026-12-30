@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import PipePlayer
+@testable import PipePlayerCore
 
 /// The app's own zip code against the tools it replaced, and against files
 /// that are broken or hostile.

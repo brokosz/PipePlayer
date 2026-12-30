@@ -1,6 +1,7 @@
 import Testing
 import Foundation
 @testable import PipePlayer
+@testable import PipePlayerCore
 
 // Serialized: real AVAudioEngines, same as PlaybackEngineTests.
 @Suite(.serialized)
@@ -20,8 +21,8 @@ struct MediaKeyRoutingTests {
         let router = NowPlayingController.shared
         let first = loadedEngine()
         let second = loadedEngine()
-        router.register(first) { nil }
-        router.register(second) { nil }
+        router.register(first)
+        router.register(second)
         defer { first.stop(); second.stop(); router.unregister(first); router.unregister(second) }
 
         second.play()
@@ -40,8 +41,8 @@ struct MediaKeyRoutingTests {
         let router = NowPlayingController.shared
         let first = loadedEngine()
         let second = loadedEngine()
-        router.register(first) { nil }
-        router.register(second) { nil }
+        router.register(first)
+        router.register(second)
         defer { first.stop(); second.stop(); router.unregister(first) }
 
         second.play()

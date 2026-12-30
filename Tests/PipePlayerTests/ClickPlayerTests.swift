@@ -2,6 +2,7 @@ import Testing
 import Foundation
 import AVFoundation
 @testable import PipePlayer
+@testable import PipePlayerCore
 
 /// Whether an audio engine can run here: a build machine may have no output
 /// at all, and then nothing is ever really played.

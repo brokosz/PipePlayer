@@ -1,4 +1,5 @@
 import SwiftUI
+import PipePlayerCore
 
 /// A set's tunes, in play order — shown only in a tab holding a set.
 /// Selecting a row jumps to that tune; rows drag to reorder; + adds tunes;

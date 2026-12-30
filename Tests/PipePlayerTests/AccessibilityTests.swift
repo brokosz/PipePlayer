@@ -2,6 +2,7 @@ import Testing
 import AppKit
 import SwiftUI
 @testable import PipePlayer
+@testable import PipePlayerCore
 
 /// The words, without a window.
 struct SpokenTextTests {

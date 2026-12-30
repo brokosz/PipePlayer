@@ -1,4 +1,5 @@
 import SwiftUI
+import PipePlayerCore
 
 /// HIG: a slider shows its range with icons, like Music's. Snaps to 10%
 /// marks. SwiftUI makes the icons buttons for VoiceOver, so they need names.
