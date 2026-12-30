@@ -161,17 +161,22 @@ struct PlaybackSchedulerLoopTests {
     /// Whoever calls `stop` may be about to let go of everything the
     /// callbacks use. An engine whose last owner was a click still sounding
     /// was torn down on the scheduler's thread, which could crash CoreAudio.
-    @Test func stopWaitsForWhatIsSounding() async throws {
+    /// Not async: on a busy machine an `await` can come back so late that
+    /// the next click has started too.
+    @Test func stopWaitsForWhatIsSounding() {
         let scheduler = PlaybackScheduler(), started = TimeLog(), finished = TimeLog()
-        scheduler.start(events: [click(0), click(0.02)], from: 0, onNoteOn: { _, _, _ in }, onNoteOff: { _, _ in }, onClick: { _ in
+        let isSounding = DispatchSemaphore(value: 0)
+        scheduler.start(events: [click(0), click(0.02), click(0.04)], from: 0, onNoteOn: { _, _, _ in }, onNoteOff: { _, _ in }, onClick: { _ in
             started.add()
+            isSounding.signal()
             Thread.sleep(forTimeInterval: 0.2)
             finished.add()
         }, onFinished: {})
-        while started.all.isEmpty { try await Task.sleep(for: .milliseconds(1)) }
+        #expect(isSounding.wait(timeout: .now() + 10) == .success)
         scheduler.stop()
-        #expect(finished.all.count == 1)
-        try await Task.sleep(for: .milliseconds(100))
-        #expect(started.all.count == 1) // and nothing after it
+        let startedByStop = started.all.count
+        #expect(finished.all.count == startedByStop)
+        Thread.sleep(forTimeInterval: 0.3)
+        #expect(started.all.count == startedByStop) // and nothing after it
     }
 }
