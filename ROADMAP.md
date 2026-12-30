@@ -22,13 +22,10 @@ Things planned but not started.
 
 ## Mac App Store
 
-Built, not uploaded (see [DEVELOPMENT.md](DEVELOPMENT.md#the-mac-app-store-app)).
-Sandboxed, no Sparkle, built from the same code as the GitHub
-build. Before TestFlight:
+1.11.0 build 1 was uploaded for TestFlight on 2026-12-30 (see
+[DEVELOPMENT.md](DEVELOPMENT.md#the-mac-app-store-app)). Sandboxed, no
+Sparkle, built from the same code as the GitHub build. Still to check:
 
-- **Upload.** `scripts/mac_app_store.sh --upload`. The first one creates the
-  Apple Distribution certificate and the profile. The app record needs macOS
-  as a platform in App Store Connect, if it isn't there yet.
 - **Switching over.** It shares the GitHub build's bundle ID. Not known yet:
   whether installing it replaces the GitHub copy in `/Applications`.
 
