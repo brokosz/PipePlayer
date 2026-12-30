@@ -443,6 +443,21 @@ package final class PlaybackEngine: ObservableObject, @unchecked Sendable {
         }
     }
 
+    /// Carries on from the same place after the system stopped the audio
+    /// engine, as it does when the output changes. One that's still running
+    /// is left alone.
+    package func restartAudio() {
+        guard state == .playing, !engine.isRunning else { return }
+        do {
+            try willStartAudio?()
+            try engine.start()
+            restartSchedulerIfPlaying()
+        } catch {
+            pause()
+            onAudioProblem?("Couldn't start the sound. Another app, or a call, may be using it.")
+        }
+    }
+
     private var isRestoringInstrument = false
 
     /// Puts back a restored tab's instrument. A preset the current
@@ -947,6 +962,21 @@ package final class PlaybackEngine: ObservableObject, @unchecked Sendable {
         guard let part = partIndex(at: currentTime) else { return }
         let hasJustBegun = currentTime - partTimeline[part].start < 2
         seek(to: partTimeline[hasJustBegun ? max(0, part - 1) : part].start)
+    }
+
+    /// The next tune of a set; nothing after the last.
+    package func seekToNextTune() {
+        guard segmentStarts.indices.contains(currentSegmentIndex + 1) else { return }
+        seek(to: segmentStarts[currentSegmentIndex + 1])
+    }
+
+    /// Back to the start of this tune, or, when it's only just begun, to the
+    /// one before.
+    package func seekToPreviousTune() {
+        let index = currentSegmentIndex
+        guard segmentStarts.indices.contains(index) else { return }
+        let hasJustBegun = currentTime - segmentStarts[index] < 2
+        seek(to: segmentStarts[hasJustBegun ? max(0, index - 1) : index])
     }
 
     /// What the scheduler wraps in: the looped part or tune, or everything.

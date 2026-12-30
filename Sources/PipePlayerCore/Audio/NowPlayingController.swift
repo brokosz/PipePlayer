@@ -57,7 +57,14 @@ package final class NowPlayingController {
             .store(in: &subscriptions)
         // Deferred: @Published sends before the property changes, and
         // `publish` reads the engine's properties.
-        Publishers.CombineLatest4(engine.$state, engine.$currentTime, engine.$duration, engine.$segments)
+        #if os(iOS)
+        // The lock screen runs its own clock from the rate; it only needs
+        // putting right now and then.
+        let time = engine.$currentTime.throttle(for: 1, scheduler: DispatchQueue.main, latest: true)
+        #else
+        let time = engine.$currentTime
+        #endif
+        Publishers.CombineLatest4(engine.$state, time, engine.$duration, engine.$segments)
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _, _, _, _ in self?.publish() }
             .store(in: &subscriptions)
@@ -129,8 +136,32 @@ package final class NowPlayingController {
         center.pauseCommand.addTarget { [weak self] _ in self?.pause() ?? .commandFailed }
         center.togglePlayPauseCommand.addTarget { [weak self] _ in self?.togglePlayPause() ?? .commandFailed }
         center.stopCommand.addTarget { [weak self] _ in self?.stop() ?? .commandFailed }
+        #if os(iOS)
+        // A set's tunes are tracks; one tune goes back and forward 10
+        // seconds (`publish` offers whichever fits).
+        center.previousTrackCommand.addTarget { [weak self] _ in
+            guard let engine = self?.target else { return .noActionableNowPlayingItem }
+            engine.seekToPreviousTune()
+            return .success
+        }
+        center.nextTrackCommand.addTarget { [weak self] _ in
+            guard let engine = self?.target else { return .noActionableNowPlayingItem }
+            engine.seekToNextTune()
+            return .success
+        }
+        center.skipBackwardCommand.preferredIntervals = [NSNumber(value: Self.seekSkipInterval)]
+        center.skipForwardCommand.preferredIntervals = [NSNumber(value: Self.seekSkipInterval)]
+        center.skipBackwardCommand.addTarget { [weak self] _ in self?.skip(by: -Self.seekSkipInterval) ?? .commandFailed }
+        center.skipForwardCommand.addTarget { [weak self] _ in self?.skip(by: Self.seekSkipInterval) ?? .commandFailed }
+        center.changePlaybackPositionCommand.addTarget { [weak self] event in
+            guard let engine = self?.target, let event = event as? MPChangePlaybackPositionCommandEvent else { return .commandFailed }
+            engine.seek(to: event.positionTime)
+            return .success
+        }
+        #else
         center.previousTrackCommand.addTarget { [weak self] _ in self?.skip(by: -Self.seekSkipInterval) ?? .commandFailed }
         center.nextTrackCommand.addTarget { [weak self] _ in self?.skip(by: Self.seekSkipInterval) ?? .commandFailed }
+        #endif
     }
 
     /// Shows the target tab's tune in Control Center and the menu bar.
@@ -141,6 +172,14 @@ package final class NowPlayingController {
             center.playbackState = .unknown
             return
         }
+        #if os(iOS)
+        let commands = MPRemoteCommandCenter.shared()
+        let isSet = engine.segments.count > 1
+        commands.previousTrackCommand.isEnabled = isSet
+        commands.nextTrackCommand.isEnabled = isSet
+        commands.skipBackwardCommand.isEnabled = !isSet
+        commands.skipForwardCommand.isEnabled = !isSet
+        #endif
         var info: [String: Any] = [
             MPMediaItemPropertyTitle: title,
             MPNowPlayingInfoPropertyElapsedPlaybackTime: engine.currentTime,
