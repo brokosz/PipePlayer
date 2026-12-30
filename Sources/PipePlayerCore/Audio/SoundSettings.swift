@@ -98,7 +98,7 @@ package final class SoundSettings: ObservableObject {
     package init(
         defaults: UserDefaults,
         installedPlugins: @escaping () -> [PluginID] = { AudioUnitCatalog.availableInstruments().map(PluginID.init) },
-        fileExists: @escaping (String) -> Bool = { FileManager.default.fileExists(atPath: $0) },
+        fileExists: @escaping (String) -> Bool = { SoundFontLibrary.canPlay($0) },
         bundledSoundFont: () -> URL? = { Bundle.main.url(forResource: SoundSettings.bundledSoundFontName, withExtension: "sf2") },
         installSoundFont: (URL) throws -> URL = SoundSettings.defaultInstall,
         findMoved: (String) -> String? = SoundFontLibrary.findMoved,
@@ -225,7 +225,8 @@ package final class SoundSettings: ObservableObject {
     }
 }
 
-/// ~/Library/SoundFonts on the Mac, the app's own folder on iOS: where PipePlayer keeps its own copy of every
+/// ~/Library/SoundFonts on the Mac (the one in the app's container, in the
+/// Mac App Store build), the app's own folder on iOS: where PipePlayer keeps its own copy of every
 /// SoundFont opened, so the choice survives the original being moved,
 /// deleted or left on an unmounted drive.
 package enum SoundFontLibrary {
@@ -269,9 +270,17 @@ package enum SoundFontLibrary {
         return bundled?.lastPathComponent == name ? bundled?.path : nil
     }
 
+    /// There, and allowed: the sandbox can see that a file in
+    /// ~/Library/SoundFonts exists, but not read it.
+    package static func canPlay(_ path: String, isSandboxed: Bool = FilePermissions.isAppSandboxed) -> Bool {
+        isSandboxed ? FileManager.default.isReadableFile(atPath: path) : FileManager.default.fileExists(atPath: path)
+    }
+
     package static func findMoved(_ path: String) -> String? {
         #if os(macOS)
-        return nil // a missing one may be on a drive that's away
+        // Settings brought into the sandbox name files outside it. Otherwise
+        // a missing one may be on a drive that's away.
+        return FilePermissions.isAppSandboxed ? find(path, in: folder, bundled: nil) : nil
         #else
         return find(path, in: folder, bundled: Bundle.main.url(forResource: SoundSettings.bundledSoundFontName, withExtension: "sf2"))
         #endif

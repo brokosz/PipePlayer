@@ -37,6 +37,17 @@ extension AppState {
         return panel.urls
     }
 
+    /// Asks for a folder the sandbox is keeping PipePlayer out of.
+    static func askForFolder(_ folder: URL, reason: String) -> URL? {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.directoryURL = folder
+        panel.message = reason
+        panel.prompt = "Allow"
+        return panel.runModal() == .OK ? panel.url : nil
+    }
+
     func bringToFront() {
         // Deferred a turn: when the request came from Finder, SwiftUI
         // re-fronts whichever tab received the event right after this

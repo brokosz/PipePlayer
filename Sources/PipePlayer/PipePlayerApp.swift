@@ -1,13 +1,19 @@
 import SwiftUI
 import PipePlayerCore
 
-@main
-struct PipePlayerApp: App {
-    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
-    @StateObject private var updater = Updater()
+/// The Mac app. Each build's `main.swift` sets what differs, then runs it.
+public struct PipePlayerApp: App {
+    /// What updates this build; nil when the App Store does.
+    @MainActor public static var makeUpdates: (() -> UpdateControls)?
+    /// The App Store doesn't take kindly to tips paid outside it.
+    @MainActor public static var showsTipLink = true
 
-    init() {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
+    @StateObject private var updates = UpdatesHolder(make: PipePlayerApp.makeUpdates)
+
+    public init() {
         ExternalOpens.markLaunched()
+        FilePermissions.shared.askForFolder = { AppState.askForFolder($0, reason: $1) }
         // Unpacked .pipepacks from last time; tabs that reopen one unpack
         // it again.
         SetPackage.clearCache()
@@ -17,7 +23,7 @@ struct PipePlayerApp: App {
         FrontTabObserver.shared.start()
     }
 
-    var body: some Scene {
+    public var body: some Scene {
         WindowGroup(id: "main") {
             ContentView()
         }
@@ -28,7 +34,7 @@ struct PipePlayerApp: App {
         .handlesExternalEvents(matching: [])
         .commands {
             CommandGroup(after: .appInfo) {
-                CheckForUpdatesCommand(updater: updater)
+                if let updater = updates.controls { CheckForUpdatesCommand(updater: updater) }
             }
             CommandGroup(replacing: .newItem) {
                 AppMenuCommands()
@@ -47,7 +53,7 @@ struct PipePlayerApp: App {
         }
 
         Settings {
-            SettingsView(updater: updater)
+            SettingsView(updater: updates.controls)
         }
     }
 }

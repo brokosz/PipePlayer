@@ -32,9 +32,11 @@ package final class AppState: ObservableObject {
 
     package let engine = PlaybackEngine()
     package let recents: RecentTunes
+    private let permissions: FilePermissions
 
-    package init(recents: RecentTunes = .shared) {
+    package init(recents: RecentTunes = .shared, permissions: FilePermissions = .shared) {
         self.recents = recents
+        self.permissions = permissions
         OpenTabs.shared.register(self)
         NowPlayingController.shared.register(engine)
         engine.onSegmentTempoChange = { [weak self] index, tempo in
@@ -221,6 +223,21 @@ package final class AppState: ObservableObject {
     package var exportName: String { setList?.name ?? engine.currentTitle ?? "Export" }
     /// Why an entry isn't playing (file missing, won't parse), by entry id.
     @Published package private(set) var entryProblems: [UUID: String] = [:]
+    /// The set's files that are there but that the sandbox won't open yet
+    /// (see `FilePermissions`).
+    @Published package private(set) var blockedFiles: [URL] = []
+
+    /// Asks for the folder the blocked files are in, and tries them again.
+    package func allowAccess() {
+        guard !blockedFiles.isEmpty, let set = setList else { return }
+        let folder = FilePermissions.folder(holding: blockedFiles)
+        guard let chosen = permissions.askForFolder?(
+            folder, "PipePlayer needs permission to open the tunes in “\(set.name)”. Choose the folder they're in."
+        ) else { return }
+        permissions.remember(chosen)
+        reloadSet()
+    }
+
     /// Titles of the tunes that loaded, in play order — one per segment.
     @Published package private(set) var segmentTitles: [String] = []
     /// The entry behind each loaded segment (problem entries are skipped).
@@ -250,6 +267,7 @@ package final class AppState: ObservableObject {
         for url in urls {
             do {
                 _ = try TuneFileLoader.loadVoices(from: url)
+                permissions.remember(url)
                 setList?.addHarmony(url, toEntry: id, relativeTo: setBaseURL)
                 added = true
             } catch {
@@ -269,6 +287,7 @@ package final class AppState: ObservableObject {
         for harmony in harmonyURLs {
             set.addHarmony(harmony, toEntry: set.entries[0].id, relativeTo: url)
         }
+        for file in [tuneURL] + harmonyURLs { permissions.remember(file) }
         try set.write(to: url)
         openSet(url: url, addToRecents: true)
     }
@@ -285,6 +304,7 @@ package final class AppState: ObservableObject {
             set.addHarmony(harmony, toEntry: set.entries[0].id, relativeTo: nil)
         }
         for url in urls { set.append(url, relativeTo: nil) }
+        for file in [tuneURL] + harmonyURLs + urls { permissions.remember(file) }
         resetForSet(set, url: nil)
     }
 
@@ -301,7 +321,14 @@ package final class AppState: ObservableObject {
     private func openSet(url: URL, addToRecents: Bool) {
         do {
             resetForSet(try SetList.load(from: url), url: url)
-            if addToRecents { recents.add(url) }
+            guard addToRecents else { return }
+            recents.add(url)
+            // Next turn: the panel would hold up whatever is opening this.
+            if !blockedFiles.isEmpty {
+                DispatchQueue.main.async { [weak self] in
+                    MainActor.assumeIsolated { self?.allowAccess() }
+                }
+            }
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -334,7 +361,10 @@ package final class AppState: ObservableObject {
 
     package func addToSet(urls: [URL]) {
         guard setList != nil, unlocked() else { return }
-        for url in urls { setList?.append(url, relativeTo: setBaseURL) }
+        for url in urls {
+            permissions.remember(url)
+            setList?.append(url, relativeTo: setBaseURL)
+        }
         setChanged()
     }
 
@@ -382,12 +412,14 @@ package final class AppState: ObservableObject {
         case emptyName
         case badCharacters
         case nameTaken(String)
+        case notAllowed(String)
 
         package var errorDescription: String? {
             switch self {
             case .emptyName: return "A set needs a name."
             case .badCharacters: return "A set's name can't contain “/” or “:”."
             case .nameTaken(let name): return "There's already a set called “\(name)” in that folder."
+            case .notAllowed(let folder): return "PipePlayer needs permission to change the folder “\(folder)” to rename the set."
             }
         }
     }
@@ -407,6 +439,10 @@ package final class AppState: ObservableObject {
         if let oldURL = currentURL {
             let newURL = oldURL.deletingLastPathComponent().appendingPathComponent("\(name).\(oldURL.pathExtension)")
             let fm = FileManager.default
+            let folder = oldURL.deletingLastPathComponent()
+            guard permissions.allowChanges(in: folder, reason: "PipePlayer needs permission to rename “\(set.name)”. Choose the folder it's in.") else {
+                throw RenameError.notAllowed(folder.lastPathComponent)
+            }
             let caseOnly = newURL.path.lowercased() == oldURL.path.lowercased()
             if fm.fileExists(atPath: newURL.path), !caseOnly, !newURL.isSameFile(as: oldURL) {
                 throw RenameError.nameTaken(name)
@@ -459,6 +495,10 @@ package final class AppState: ObservableObject {
                 message = "“\(set.name)” had been deleted or moved somewhere else. It's saved again here, with your change."
             } else if let now = try? FileVersion(of: url), now != known {
                 let original = set.name
+                _ = permissions.allowChanges(
+                    in: url.deletingLastPathComponent(),
+                    reason: "“\(original)” was also changed somewhere else. To save yours beside it, choose the folder it's in."
+                )
                 url = SetConflict.copyURL(for: url, from: Self.deviceName)
                 set.name = url.deletingPathExtension().lastPathComponent
                 message = "“\(original)” was also changed somewhere else. That version is untouched, and yours is saved as “\(set.name)”."
@@ -553,9 +593,15 @@ package final class AppState: ObservableObject {
         var problems: [UUID: String] = [:]
         var owners: [String: (entry: UUID, index: Int)] = [:]
         var harmonyNames: [UUID: [String]] = [:]
+        var blocked: [URL] = []
         for entry in set.entries {
             guard let url = set.url(for: entry, relativeTo: setBaseURL) else {
                 problems[entry.id] = "File not found"
+                continue
+            }
+            guard permissions.unlock(url) else {
+                blocked.append(url)
+                problems[entry.id] = "PipePlayer needs permission to open this"
                 continue
             }
             do {
@@ -569,8 +615,9 @@ package final class AppState: ObservableObject {
                 for (h, ref) in entry.harmonies.enumerated() {
                     let fallbackName = ref.relativePath.map { (($0 as NSString).lastPathComponent as NSString).deletingPathExtension } ?? "Harmony"
                     // A harmony that's gone doesn't stop the tune.
-                    guard let harmonyURL = set.url(for: ref, relativeTo: setBaseURL),
-                          let loaded = try? TuneFileLoader.loadVoices(from: harmonyURL) else {
+                    let harmonyURL = set.url(for: ref, relativeTo: setBaseURL)
+                    if let harmonyURL, !permissions.unlock(harmonyURL) { blocked.append(harmonyURL) }
+                    guard let harmonyURL, let loaded = try? TuneFileLoader.loadVoices(from: harmonyURL) else {
                         names.append("\(fallbackName) (missing)")
                         continue
                     }
@@ -602,6 +649,7 @@ package final class AppState: ObservableObject {
         segmentEntryIDs = ids
         segmentTitles = titles
         entryProblems = problems
+        if blockedFiles != blocked { blockedFiles = blocked }
         setHarmonyOwners = owners
         entryHarmonyNames = harmonyNames
         engine.load(segments: segments, keepingMutes: true)

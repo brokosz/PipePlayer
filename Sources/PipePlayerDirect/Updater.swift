@@ -1,20 +1,21 @@
 import Combine
+import Foundation
+import PipePlayer
 import Sparkle
-import SwiftUI
 
 /// Sparkle's updater, started only in a packaged build: the bundle has to
 /// name a feed and the public key updates are checked against.
 @MainActor
-final class Updater: ObservableObject {
-    @Published private(set) var canCheckForUpdates = false
+final class Updater: UpdateControls {
     private let controller: SPUStandardUpdaterController
     private var observation: AnyCancellable?
     private var started = false
 
-    init() {
+    override init() {
         let start = Self.shouldStart(info: Bundle.main.infoDictionary)
         controller = SPUStandardUpdaterController(startingUpdater: start, updaterDelegate: nil, userDriverDelegate: nil)
         started = start
+        super.init()
         guard start else { return }
         observation = controller.updater.publisher(for: \.canCheckForUpdates)
             .receive(on: DispatchQueue.main)
@@ -43,7 +44,7 @@ final class Updater: ObservableObject {
     }
 
     /// Sparkle's own setting; off and inert when the updater isn't running.
-    var automaticallyChecksForUpdates: Bool {
+    override var automaticallyChecksForUpdates: Bool {
         get { started && controller.updater.automaticallyChecksForUpdates }
         set {
             guard started else { return }
@@ -52,17 +53,7 @@ final class Updater: ObservableObject {
         }
     }
 
-    func checkForUpdates() {
+    override func checkForUpdates() {
         controller.checkForUpdates(nil)
-    }
-}
-
-/// PipePlayer → Check for Updates…
-struct CheckForUpdatesCommand: View {
-    @ObservedObject var updater: Updater
-
-    var body: some View {
-        Button("Check for Updates…") { updater.checkForUpdates() }
-            .disabled(!updater.canCheckForUpdates)
     }
 }

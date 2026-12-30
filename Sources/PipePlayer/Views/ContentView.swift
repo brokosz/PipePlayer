@@ -83,9 +83,12 @@ struct ContentView: View {
         }
         .padding()
         .frame(minWidth: 480, minHeight: 460, maxHeight: .infinity, alignment: .top)
-        .navigationTitle(windowTitle)
+        .navigationTitle(displayTitle)
         .background(dropHighlightOverlay)
-        .background(WindowAccessor { appState.window = $0 })
+        .background(
+            WindowAccessor { appState.window = $0 }
+                .onReceive(engine.$state) { PlayingTabMark.show($0 == .playing, in: appState.window) }
+        )
         .background(GeometryReader { geo in
             Color.clear
                 .onAppear { windowSize = geo.size }
@@ -136,7 +139,7 @@ struct ContentView: View {
             if savedProgram != program { savedProgram = program }
         }
         .onChange(of: appState.currentURL) { url in
-            tuneBookmark = url.flatMap { try? $0.bookmarkData() }
+            tuneBookmark = url.flatMap { try? FilePermissions.shared.bookmark(for: $0) }
             if url == nil {
                 savedTempo = 0
                 savedMutes = ""
@@ -152,7 +155,7 @@ struct ContentView: View {
         }
         .onChange(of: savedUntitledSet) { _ in restoreUntitledSetIfNeeded() }
         .onChange(of: appState.harmonyURLs) { urls in
-            let bookmarks = urls.compactMap { try? $0.bookmarkData() }
+            let bookmarks = urls.compactMap { try? FilePermissions.shared.bookmark(for: $0) }
             savedHarmonies = (try? PropertyListEncoder().encode(bookmarks)) ?? Data()
         }
         .focusedSceneObject(appState)
@@ -169,11 +172,6 @@ struct ContentView: View {
         }
     }
 
-    // A native window/tab title is plain text — no way to place an actual
-    // SF Symbol glyph in it — so a currently-playing tab is marked with a
-    // speaker emoji prefix instead, the closest plain-text equivalent to
-    // "speaker.wave.2". Only shown while actually playing (not paused or
-    // stopped), so it reads as "this is the tab making sound right now."
     private var displayTitle: String {
         appState.setList?.name ?? appState.tune?.title ?? "PipePlayer"
     }
@@ -183,11 +181,6 @@ struct ContentView: View {
         guard appState.isSet, !engine.segments.isEmpty,
               appState.segmentTitles.indices.contains(engine.currentSegmentIndex) else { return nil }
         return appState.segmentTitles[engine.currentSegmentIndex]
-    }
-
-    private var windowTitle: String {
-        let title = displayTitle
-        return engine.state == .playing ? "🔊 \(title)" : title
     }
 
     /// The time signature at the playhead, after what's already on the line.
@@ -366,14 +359,13 @@ struct ContentView: View {
             restoreUntitledSetIfNeeded()
             return
         }
-        var isStale = false
-        let url = try? URL(resolvingBookmarkData: bookmark, bookmarkDataIsStale: &isStale)
+        let url = FilePermissions.shared.resolve(bookmark)
         if let current = appState.currentURL {
             guard let url, !url.isSameFile(as: current) else {
-                if url == nil { tuneBookmark = try? current.bookmarkData() }
+                if url == nil { tuneBookmark = try? FilePermissions.shared.bookmark(for: current) }
                 return
             }
-            tuneBookmark = try? current.bookmarkData()
+            tuneBookmark = try? FilePermissions.shared.bookmark(for: current)
             if OpenTabs.shared.tab(showing: url) == nil {
                 PendingTuneOpens.shared.enqueue(url)
                 openWindow(id: "main")
@@ -400,10 +392,7 @@ struct ContentView: View {
     /// skipped quietly, like a missing tune.
     private func restoreHarmonies() {
         guard let bookmarks = try? PropertyListDecoder().decode([Data].self, from: savedHarmonies) else { return }
-        let urls = bookmarks.compactMap { data -> URL? in
-            var isStale = false
-            return try? URL(resolvingBookmarkData: data, bookmarkDataIsStale: &isStale)
-        }
+        let urls = bookmarks.compactMap { FilePermissions.shared.resolve($0) }
         if !urls.isEmpty { appState.addHarmony(urls: urls) }
     }
 
