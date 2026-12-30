@@ -7,7 +7,8 @@ quirks are handled. For what the app does, see [README.md](README.md).
 
 - macOS 13 or later
 - Swift 5.10+ toolchain. Xcode or the standalone Command Line Tools both
-  work; Xcode isn't required
+  work; Xcode isn't required for the Mac app
+- Xcode, for the iPhone and iPad app
 
 ## Building & running
 
@@ -27,10 +28,36 @@ bare executable:
 This produces a release build at `dist/PipePlayer.app`. Copy it to
 `/Applications` or `~/Applications`. Re-run after code changes.
 
+### The iPhone and iPad app
+
+The code is in three modules:
+
+- `PipePlayerCore`: parsers, playback, sets, export. Shared, with no AppKit
+  or UIKit
+- `PipePlayer`: the Mac app
+- `PipePlayerMobile`: the iPhone and iPad app. What it decides (which layout
+  fits, what's in the library, what a phone call does) is in `Logic/`, with
+  no UI in it, so `swift test` covers it on a Mac
+
+`iOS/PipePlayer.xcodeproj` only wraps `PipePlayerMobile` in an app. Open it
+and run the **PipePlayer iOS** scheme, or:
+
+```bash
+xcodebuild -project iOS/PipePlayer.xcodeproj -scheme "PipePlayer iOS" \
+  -destination "generic/platform=iOS Simulator" -derivedDataPath .build/ios build
+scripts/check_ios_bundle.sh .build/ios/Build/Products/Debug-iphonesimulator/PipePlayer.app
+```
+
+The layout goes by the space there is and the fold's position, never the
+device, so an iPhone Duo opened mid-tune is only a change of size
+(`PracticeLayout`). iCloud Drive needs a signed build on a real device; in
+the simulator the library stays in the app's own folder.
+
 ## CI & releases
 
-Every push and PR to `main` runs `swift build` and `swift test` on macOS via
-[GitHub Actions](.github/workflows/ci.yml).
+Every push and PR to `main` runs `swift build` and `swift test`, and builds
+the iPhone and iPad app, on macOS via
+[GitHub Actions](.github/workflows/ci.yml). Releases are the Mac app only.
 
 To cut a release, push an annotated `v*` tag whose message is the version
 followed by the release notes in Markdown:

@@ -61,7 +61,7 @@ struct PracticeScreen: View {
             .frame(maxWidth: 760)
             .frame(maxWidth: .infinity)
         case .topAndBottom:
-            SplitHalves(split: .topAndBottom) {
+            SplitHalves(layout: layout) {
                 VStack(spacing: 8) {
                     ScrollView { tuneArea.padding(20) }
                     TimeSlider(engine: engine).padding(.horizontal, 20).padding(.bottom, 12)
@@ -70,7 +70,7 @@ struct PracticeScreen: View {
                 centred { controls(withSlider: false) }
             }
         case .sideBySide:
-            SplitHalves(split: .sideBySide) {
+            SplitHalves(layout: layout) {
                 ScrollView { tuneArea.padding(20) }
             } second: {
                 centred { controls(withSlider: true) }

@@ -22,23 +22,34 @@ package enum Importer {
     /// already in the library, or one with the same contents, is used as it
     /// is. A different file of the same name gets a number. A `.pipeset`
     /// becomes a `.pipepack` holding its tunes.
-    package static func importFile(at url: URL, into root: URL) throws -> URL {
+    /// `inbox` is where iOS leaves files other apps send: ours to clear once
+    /// the file is in the library.
+    package static func importFile(at url: URL, into root: URL, inbox: URL? = nil) throws -> URL {
         let isScoped = url.startAccessingSecurityScopedResource()
         defer { if isScoped { url.stopAccessingSecurityScopedResource() } }
 
         let ext = url.pathExtension.lowercased()
         guard Library.fileExtensions.contains(ext) else { throw ImportError.unsupported(url.lastPathComponent) }
-        if ext == SetList.fileExtension { return try importSet(at: url, into: root) }
-        if isInside(url, root) { return url }
+        let wasSent = inbox.map { isInside(url, $0) } ?? false
+        let imported = try bringIn(url, ext, into: root, sentTo: wasSent ? inbox : nil)
+        if wasSent { try? FileManager.default.removeItem(at: url) }
+        return imported
+    }
+
+    private static func bringIn(_ url: URL, _ ext: String, into root: URL, sentTo inbox: URL?) throws -> URL {
+        if ext == SetList.fileExtension { return try importSet(at: url, into: root, keepsPlace: inbox == nil) }
+        if inbox == nil, isInside(url, root) { return url }
 
         let data = try FileAccess.read(url) { try Data(contentsOf: $0) }
-        if let same = existing(ext, in: root, where: { (try? Data(contentsOf: $0)) == data }) { return same }
+        if let same = existing(ext, in: root, where: { file in
+            !(inbox.map { isInside(file, $0) } ?? false) && (try? Data(contentsOf: file)) == data
+        }) { return same }
         let copy = LibraryFolder.freeURL(for: url.lastPathComponent, in: root)
         try FileAccess.write(copy) { try data.write(to: $0, options: .withoutOverwriting) }
         return copy
     }
 
-    private static func importSet(at url: URL, into root: URL) throws -> URL {
+    private static func importSet(at url: URL, into root: URL, keepsPlace: Bool) throws -> URL {
         let fm = FileManager.default
         let staging = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? fm.removeItem(at: staging) }
@@ -53,7 +64,7 @@ package enum Importer {
                 && ((try? SetPackage.open(pack, cacheRoot: staging)).map { hasSameFiles(gathered, $0.deletingLastPathComponent()) } ?? false)
         }) { return same }
 
-        let folder = isInside(url, root) ? url.deletingLastPathComponent() : root
+        let folder = keepsPlace && isInside(url, root) ? url.deletingLastPathComponent() : root
         return try Library.createSet(set, relativeTo: url, in: folder)
     }
 

@@ -23,17 +23,18 @@ struct Fold: Equatable {
     }
 }
 
-/// Two halves, either side of the fold when there is one.
+/// Two halves, either side of the fold when there is one. Without one,
+/// `ArrangementView` shows only the first.
 struct SplitHalves<First: View, Second: View>: View {
-    var split: PracticeLayout.Split
+    var layout: PracticeLayout
     @ViewBuilder var first: First
     @ViewBuilder var second: Second
 
     var body: some View {
         #if compiler(>=6.4)
-        if #available(iOS 27.1, *) {
+        if #available(iOS 27.1, *), layout.followsFold {
             ArrangementView { first } secondary: { second }
-                .arrangementViewStyle(SplitArrangementViewStyle().axes(split == .topAndBottom ? .vertical : .horizontal))
+                .arrangementViewStyle(SplitArrangementViewStyle().axes(layout.split == .topAndBottom ? .vertical : .horizontal))
         } else {
             stack
         }
@@ -43,8 +44,8 @@ struct SplitHalves<First: View, Second: View>: View {
     }
 
     private var stack: some View {
-        let layout = split == .topAndBottom ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
-        return layout {
+        let halves = layout.split == .topAndBottom ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
+        return halves {
             first.frame(maxWidth: .infinity, maxHeight: .infinity)
             second.frame(maxWidth: .infinity, maxHeight: .infinity)
         }

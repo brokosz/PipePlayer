@@ -84,8 +84,9 @@ final class MobileModel: ObservableObject {
     func bringIn(_ urls: [URL]) -> [URL] {
         var copies: [URL] = []
         var problems: [String] = []
+        let inbox = URL.documentsDirectory.appendingPathComponent("Inbox")
         for url in urls {
-            do { copies.append(try Importer.importFile(at: url, into: library.root)) } catch { problems.append(error.localizedDescription) }
+            do { copies.append(try Importer.importFile(at: url, into: library.root, inbox: inbox)) } catch { problems.append(error.localizedDescription) }
         }
         library.refresh()
         if !problems.isEmpty { message = problems.joined(separator: "\n\n") }

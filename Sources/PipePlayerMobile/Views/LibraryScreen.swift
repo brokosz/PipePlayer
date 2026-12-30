@@ -20,6 +20,7 @@ struct LibraryScreen: View {
     @State private var search = ""
     @State private var isImporting = false
     @State private var deleting: LibraryItem?
+    @ScaledMetric private var iconWidth = 24.0
 
     private var recentItems: [LibraryItem] {
         recents.urls.prefix(5).compactMap { url in library.items.first { $0.url.isSameFile(as: url) } }
@@ -85,7 +86,7 @@ struct LibraryScreen: View {
             HStack(spacing: 12) {
                 Image(systemName: item.kind == .set ? "music.note.list" : "music.note")
                     .foregroundStyle(.tint)
-                    .frame(width: 24)
+                    .frame(width: iconWidth)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(item.name).fontWeight(isOpen ? .semibold : .regular)
                     if let folder = item.folder {

@@ -43,23 +43,14 @@ A second distribution channel alongside the notarized GitHub build.
 
 ## iPhone and iPad
 
-PipePlayer on iOS and iPadOS, ideally a universal purchase with the Mac app.
+Built, not released (see [DEVELOPMENT.md](DEVELOPMENT.md#the-iphone-and-ipad-app)).
+Before the App Store:
 
-- **Shared core.** The parsers, music model, MIDI event building and
-  playback scheduling have no AppKit and should move into a shared target
-  as they are.
-- **AppKit to replace.** `NSOpenPanel`/`NSSavePanel` (document picker and
-  file exporter), `PluginWindowController` (an AUv3 view controller in a
-  sheet), the Settings window, the `.radioGroup` picker, and the AppKit
-  bits in `AppState`, `TuneOpener`, `ContentView`, `TransportControlsView`
-  and `PlaybackEngine`.
-- **Audio.** `AVAudioEngine` and `AVAudioUnitSampler` work as-is. Add an
-  audio session, background playback, and Now Playing / lock-screen
-  controls. Plugins are AUv3 only.
-- **Files.** Open tunes from Files, AirDrop and other apps (document types
-  and "Open in"). Same security-scoped bookmark work as the sandboxed Mac
-  build.
-- **Layout.** Tabs, the set list sidebar and transport controls need a
-  compact iPhone layout. iPad can stay close to the Mac layout.
-- **MIDI out.** CoreMIDI works on iOS (network, Bluetooth, USB), so MIDI
-  output can stay.
+- **On real devices.** iCloud Drive syncing with a Mac, sound on a phone's
+  own speaker, a call or unplugged headphones mid-tune, battery use.
+- **Signing.** Register the bundle ID and the iCloud container, and add a
+  build to upload.
+- **Listing.** Screenshots, description, privacy label. Confirm the drone,
+  chanter and Ensemble palette sounds' licenses allow App Store
+  distribution.
+- **Later.** MIDI out, SoundFonts of your own and AUv3 instruments.

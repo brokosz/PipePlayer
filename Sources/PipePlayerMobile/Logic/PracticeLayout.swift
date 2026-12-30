@@ -17,6 +17,8 @@ package struct PracticeLayout: Equatable {
     /// The set's tunes on the practice screen itself, rather than behind the
     /// "Tune 2 of 3" button.
     package var showsInlineSetList: Bool
+    /// The split is either side of a real fold, not just a wide screen.
+    package var followsFold = false
 
     /// `size` is the whole window's. `fold` is nil when it's flat or absent.
     package static func forSpace(_ size: CGSize, fold: FoldAxis?, sidebarHidden: Bool) -> PracticeLayout {
@@ -30,7 +32,8 @@ package struct PracticeLayout: Equatable {
         }
         return PracticeLayout(
             showsSidebar: showsSidebar, canShowSidebar: canShowSidebar, split: split,
-            showsInlineSetList: !canShowSidebar && split == .none && size.height >= 760
+            showsInlineSetList: !canShowSidebar && split == .none && size.height >= 760,
+            followsFold: fold != nil && split != .none
         )
     }
 }

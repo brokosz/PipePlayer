@@ -122,6 +122,42 @@ struct ImporterTests {
         #expect(try Importer.importFile(at: url, into: root).path == url.path)
     }
 
+    /// iOS puts a file sent by another app in Documents/Inbox, which is
+    /// inside the library when that isn't in iCloud.
+    @Test func aFileSentByAnotherAppLeavesTheInbox() throws {
+        let root = try scratchFolder()
+        let inbox = root.appendingPathComponent("Inbox")
+        try FileManager.default.createDirectory(at: inbox, withIntermediateDirectories: true)
+        let sent = inbox.appendingPathComponent("Reel.abc")
+        try writeTune("Reel", to: sent)
+        let url = try Importer.importFile(at: sent, into: root, inbox: inbox)
+        #expect(url == root.appendingPathComponent("Reel.abc"))
+        #expect(!FileManager.default.fileExists(atPath: sent.path))
+        // Sent again: still the one tune.
+        try writeTune("Reel", to: sent)
+        #expect(try Importer.importFile(at: sent, into: root, inbox: inbox).path == url.path)
+        #expect(!FileManager.default.fileExists(atPath: sent.path))
+    }
+
+    @Test func aSetSentByAnotherAppIsPackedOutsideTheInbox() throws {
+        let root = try scratchFolder()
+        let inbox = root.appendingPathComponent("Inbox")
+        try FileManager.default.moveItem(at: try pipeset(tuneExists: true).deletingLastPathComponent(), to: inbox)
+        let url = try Importer.importFile(at: inbox.appendingPathComponent("MSR.pipeset"), into: root, inbox: inbox)
+        #expect(url == root.appendingPathComponent("MSR.pipepack"))
+    }
+
+    /// Nothing else has it.
+    @Test func aSentFileThatCannotBeImportedStays() throws {
+        let root = try scratchFolder()
+        let inbox = root.appendingPathComponent("Inbox")
+        try FileManager.default.createDirectory(at: inbox, withIntermediateDirectories: true)
+        let sent = inbox.appendingPathComponent("a.pdf")
+        try Data("x".utf8).write(to: sent)
+        #expect(throws: Importer.ImportError.unsupported("a.pdf")) { try Importer.importFile(at: sent, into: root, inbox: inbox) }
+        #expect(FileManager.default.fileExists(atPath: sent.path))
+    }
+
     private func pipeset(tuneExists: Bool) throws -> URL {
         let folder = try scratchFolder()
         let tune = folder.appendingPathComponent("Reel.abc")

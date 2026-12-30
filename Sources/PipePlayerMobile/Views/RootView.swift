@@ -7,6 +7,8 @@ struct RootView: View {
     /// What the sidebar button last chose.
     @AppStorage("sidebarHidden") private var sidebarHidden = false
     @Environment(\.scenePhase) private var scenePhase
+    /// With nothing open, the library is all there is to look at.
+    private var hidesLibrary: Bool { sidebarHidden && model.hasOpenItem }
 
     var body: some View {
         GeometryReader { geometry in
@@ -16,7 +18,7 @@ struct RootView: View {
                 height: geometry.size.height + insets.top + insets.bottom
             )
             let fold = Fold(geometry)
-            let layout = PracticeLayout.forSpace(size, fold: fold.axis, sidebarHidden: sidebarHidden)
+            let layout = PracticeLayout.forSpace(size, fold: fold.axis, sidebarHidden: hidesLibrary)
             Group {
                 if layout.canShowSidebar {
                     split(layout, sidebarWidth: fold.x.map { $0 + insets.leading } ?? min(380, size.width * 0.4))
@@ -53,7 +55,7 @@ struct RootView: View {
                 )) {
                     LibraryScreen(model: model, library: model.library)
                         .navigationBarTitleDisplayMode(.inline)
-                        .toolbar { sidebarButton }
+                        .toolbar { if model.hasOpenItem { sidebarButton } }
                         .navigationDestination(for: Bool.self) { _ in
                             SetTuneList(model: model, state: model.state, engine: model.state.engine)
                                 .navigationTitle(model.title)
@@ -73,7 +75,7 @@ struct RootView: View {
                         ContentUnavailableView("No Tune Open", systemImage: "music.note", description: Text("Choose a tune or set from the library."))
                     }
                 }
-                .toolbar { if sidebarHidden { sidebarButton } }
+                .toolbar { if hidesLibrary { sidebarButton } }
             }
         }
     }

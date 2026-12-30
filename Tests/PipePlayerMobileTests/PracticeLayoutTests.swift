@@ -15,6 +15,15 @@ struct PracticeLayoutTests {
         #expect(layout(874, 402) == PracticeLayout(showsSidebar: false, canShowSidebar: false, split: .sideBySide, showsInlineSetList: false))
     }
 
+    /// The system's own fold layout drops the second half, controls and all,
+    /// on a screen that doesn't fold.
+    @Test func onlyAFoldIsLaidOutAroundOne() {
+        #expect(!layout(874, 402).followsFold)
+        #expect(!layout(402, 874).followsFold)
+        #expect(layout(951, 669, fold: .vertical, hidden: true).followsFold)
+        #expect(layout(669, 951, fold: .horizontal).followsFold)
+    }
+
     @Test func duoClosedIsTooShortForTheList() {
         #expect(layout(466, 678) == PracticeLayout(showsSidebar: false, canShowSidebar: false, split: .none, showsInlineSetList: false))
     }
@@ -23,7 +32,7 @@ struct PracticeLayoutTests {
         #expect(layout(669, 951, fold: .horizontal).split == .topAndBottom)
         #expect(!layout(669, 951, fold: .horizontal).showsInlineSetList)
         // Wide enough for a sidebar, but it would cross the fold.
-        #expect(layout(951, 669, fold: .horizontal) == PracticeLayout(showsSidebar: false, canShowSidebar: false, split: .topAndBottom, showsInlineSetList: false))
+        #expect(layout(951, 669, fold: .horizontal) == PracticeLayout(showsSidebar: false, canShowSidebar: false, split: .topAndBottom, showsInlineSetList: false, followsFold: true))
     }
 
     @Test func duoHeldLikeABook() {
