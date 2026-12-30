@@ -22,20 +22,20 @@
 
 ## Tasks
 
-- [ ] **1. Split out Sparkle.** `PipePlayer` becomes a library (product
+- [x] **1. Split out Sparkle.** `PipePlayer` becomes a library (product
   `PipePlayerMac`); `Sources/PipePlayerDirect` holds `Updater.swift` and
   `main.swift` (executable product `PipePlayer`). `UpdateControls` is the
   library's open base class; `PipePlayerApp.makeUpdates` and
   `showsTipLink` configure it. Test: without update controls there are none.
-- [ ] **2. `FilePermissions`** in Core: `bookmark(for:)`, `resolve(_:)`,
+- [x] **2. `FilePermissions`** in Core: `bookmark(for:)`, `resolve(_:)`,
   `remember(_:)`, `unlock(_:) -> Bool`, `unlockFolder(_:)`, with sandbox and
   readability injected. Used by `RecentTunes` and `ContentView`.
-- [ ] **3. Sets.** `AppState.blockedFiles`, `allowAccess()`, rename and conflict
+- [x] **3. Sets.** `AppState.blockedFiles`, `allowAccess()`, rename and conflict
   copies ask for the folder. Allow Access button in `SetListView`.
-- [ ] **4. SoundFonts.** Unreadable counts as missing; one of the same name in
+- [x] **4. SoundFonts.** Unreadable counts as missing; one of the same name in
   the app's own folder is used instead.
-- [ ] **5. Target.** `PipePlayer Mac` scheme, `iOS/MacApp/`,
+- [x] **5. Target.** `PipePlayer Mac` scheme, `iOS/MacApp/`,
   `scripts/check_mac_store_bundle.sh`, `scripts/mac_app_store.sh`, CI build.
-- [ ] **6. Hand checks,** sandboxed under a scratch bundle ID: open, relaunch,
+- [x] **6. Hand checks,** sandboxed under a scratch bundle ID: open, relaunch,
   sets, SoundFonts, plugins, MIDI, export, Finder reveal, tune info edits.
-- [ ] **7. Docs:** `ROADMAP.md`, `DEVELOPMENT.md`.
+- [x] **7. Docs:** `ROADMAP.md`, `DEVELOPMENT.md`.

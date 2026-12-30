@@ -22,24 +22,23 @@ Things planned but not started.
 
 ## Mac App Store
 
-A second distribution channel alongside the notarized GitHub build.
+Built, not uploaded (see [DEVELOPMENT.md](DEVELOPMENT.md#the-mac-app-store-app)).
+Sandboxed, no Sparkle, built from the same code as the GitHub
+build. Before TestFlight:
 
-- **Sandbox.** Required. The bookmarks for recent tunes and set lists
-  (`RecentTunes`, `SetList`) need `.withSecurityScope` and
-  start/stop-accessing calls, or files stop opening after relaunch. A set
-  list's tunes may need access granted through the open panel.
-- **Plugins.** A sandboxed host can't load other developers' AUv2 plugins
-  in-process. Load out-of-process (`.loadOutOfProcess`), and check how
-  plugin editor windows behave that way.
-- **No Sparkle.** The App Store handles updates. Build Sparkle out of the
-  App Store variant, along with the Check for Updates menu and the
-  update-check setting.
-- **Signing.** Apple Distribution cert, Mac App Store provisioning profile,
-  sandbox entitlements, and a workflow step that uploads to App Store
-  Connect (`xcrun altool --upload-app`, using the existing API key).
+- **Upload.** `scripts/mac_app_store.sh --upload`. The first one creates the
+  Apple Distribution certificate and the profile. The app record needs macOS
+  as a platform in App Store Connect, if it isn't there yet.
+- **Switching over.** It shares the GitHub build's bundle ID. Not known yet:
+  whether installing it replaces the GitHub copy in `/Applications`.
+- **Plugins with no output.** Pigments loads out of process with no error and
+  no outputs, and PipePlayer crashes connecting it, then again at every
+  launch. The GitHub build does the same. Turn it down with a message.
+
+Before the App Store:
+
 - **Listing.** Screenshots, description, privacy label (no data collected),
-  pricing, review. Confirm the bundled SoundFonts' licenses allow App Store
-  distribution.
+  pricing, review. FreesoundGHB, the one SoundFont it ships, is CC0.
 
 ## iPhone and iPad
 
