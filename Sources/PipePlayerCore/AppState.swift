@@ -1,4 +1,5 @@
 import Foundation
+import Combine
 import SwiftUI // for moving a list's rows
 
 /// One tab's tune and `PlaybackEngine` — shared between `ContentView` and
@@ -38,6 +39,13 @@ package final class AppState: ObservableObject {
         NowPlayingController.shared.register(engine)
         engine.onSegmentTempoChange = { [weak self] index, tempo in
             MainActor.assumeIsolated { self?.segmentTempoChanged(index, tempo) }
+        }
+        // `$state` announces before the change, so look on the next turn.
+        stateWatch = engine.$state.receive(on: DispatchQueue.main).sink { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.isReloadWaiting, self.engine.state != .playing else { return }
+                self.checkForOutsideChanges()
+            }
         }
     }
 
@@ -320,6 +328,7 @@ package final class AppState: ObservableObject {
         setList = set
         self.cachedSetURL = cachedSetURL
         currentURL = url
+        noteVersion()
         reloadSet()
     }
 
@@ -364,6 +373,8 @@ package final class AppState: ObservableObject {
         try set.write(to: url)
         setList = set
         currentURL = url
+        cachedSetURL = nil
+        noteVersion()
         recents.add(url)
     }
 
@@ -413,11 +424,7 @@ package final class AppState: ObservableObject {
             setList = set
             currentURL = newURL
             recents.replace(oldURL, with: newURL)
-            if isPack {
-                writeSet()
-            } else {
-                try set.write(to: newURL)
-            }
+            writeSet()
         } else {
             set.name = name
             setList = set
@@ -445,18 +452,89 @@ package final class AppState: ObservableObject {
     }
 
     private func writeSet() {
-        guard let set = setList, let url = currentURL else { return }
-        do {
-            if isPack, let cached = cachedSetURL {
-                let saved = try SetPackage.save(set, relativeTo: cached, to: url)
-                setList = saved.set
-                cachedSetURL = saved.url
-            } else {
-                try set.write(to: url)
+        guard var set = setList, var url = currentURL else { return }
+        var message: String?
+        if let known = fileVersion {
+            if !FileManager.default.fileExists(atPath: url.path) {
+                message = "“\(set.name)” had been deleted or moved somewhere else. It's saved again here, with your change."
+            } else if let now = try? FileVersion(of: url), now != known {
+                let original = set.name
+                url = SetConflict.copyURL(for: url, from: Self.deviceName)
+                set.name = url.deletingPathExtension().lastPathComponent
+                message = "“\(original)” was also changed somewhere else. That version is untouched, and yours is saved as “\(set.name)”."
             }
+        }
+        do {
+            try FileAccess.write(url, options: .forReplacing) { url in
+                if isPack, let cached = cachedSetURL {
+                    let saved = try SetPackage.save(set, relativeTo: cached, to: url)
+                    set = saved.set
+                    cachedSetURL = saved.url
+                } else {
+                    try set.write(to: url)
+                }
+            }
+            setList = set
+            if currentURL != url {
+                currentURL = url
+                recents.add(url)
+            }
+            isReloadWaiting = false
+            noteVersion()
+            if let message { errorMessage = message }
         } catch {
             errorMessage = error.localizedDescription
         }
+    }
+
+    // MARK: - Changes made somewhere else
+
+    /// What this device's copy is called when a set was changed in two
+    /// places. The iPhone and iPad app sets its own.
+    package static var deviceName = "Mac"
+
+    /// What the set's file held when it was last read or written here.
+    private var fileVersion: FileVersion?
+    /// The file changed while a tune was playing.
+    private var isReloadWaiting = false
+    private var stateWatch: AnyCancellable?
+
+    private func noteVersion() {
+        fileVersion = currentURL.flatMap { try? FileVersion(of: $0) }
+    }
+
+    /// Loads the set again if something else has changed its file, keeping
+    /// the place. While it's playing, that waits for a pause. Changes made
+    /// here and not yet saved become a second set (see `writeSet`).
+    package func checkForOutsideChanges() {
+        guard isSet, let url = currentURL else { return }
+        SetConflict.keepICloudConflicts(of: url)
+        guard let now = try? FileVersion(of: url), now != fileVersion else {
+            isReloadWaiting = false
+            return
+        }
+        if pendingPackSave != nil {
+            flushPendingSave()
+            return
+        }
+        guard engine.state != .playing else {
+            isReloadWaiting = true
+            return
+        }
+        isReloadWaiting = false
+        do {
+            // One that's only half arrived won't load: keep what's here, and
+            // look again next time.
+            if isPack {
+                let cached = try SetPackage.open(url)
+                setList = try SetList.load(from: cached)
+                cachedSetURL = cached
+            } else {
+                setList = try SetList.load(from: url)
+            }
+            fileVersion = now
+            reloadSet()
+        } catch {}
     }
 
     /// Rebuilds the engine's segments from the set. Playback stays at the
@@ -608,5 +686,7 @@ package final class AppState: ObservableObject {
         entryProblems = [:]
         cachedSetURL = nil
         currentURL = nil
+        fileVersion = nil
+        isReloadWaiting = false
     }
 }
