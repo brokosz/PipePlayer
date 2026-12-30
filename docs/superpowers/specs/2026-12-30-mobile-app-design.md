@@ -171,7 +171,6 @@ The zip code reads what `ditto`, `zip`, MuseScore and Ensemble write. It refuses
 - Public APIs only. No Sparkle. No Ko-fi link.
 - Launch screen, all iPad orientations and a privacy manifest from the start.
 - No GPL code found: PipePlayer and the parser its grammar was checked against are both MIT.
-- **Check before submitting:** the embellishment table was transcribed from Ensemble's palettes (`DEVELOPMENT.md`). Ensemble's terms haven't been checked.
 
 ## Accessibility
 

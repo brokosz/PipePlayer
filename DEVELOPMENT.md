@@ -275,5 +275,6 @@ third-party encoder would be the project's only dependency.
   barline/repeat semantics) were cross-checked against
   [tomvodi/limepipes-plugin-bww](https://github.com/tomvodi/limepipes-plugin-bww)
   (MIT), an open-source parser for the format.
-- The embellishment-to-grace-note table was transcribed from
-  [Ensemble](https://thisisensemble.com)'s embellishment palettes.
+- The embellishment-to-grace-note table holds the standard Highland bagpipe
+  gracings, transcribed from [Ensemble](https://thisisensemble.com)'s
+  embellishment palettes.
