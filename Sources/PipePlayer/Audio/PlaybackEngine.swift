@@ -266,7 +266,15 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
     private var droneVelocity: UInt8 = UInt8(Double(MIDIEventBuilder.defaultVelocity) * 0.7)
 
     private let engine = AVAudioEngine()
-    private let sampler: AVAudioUnitSampler
+    /// Set for the engine's whole life; optional only so `deinit` can free
+    /// it under `samplerLock`.
+    private var sampler: AVAudioUnitSampler!
+    /// Held while any engine starts, stops, loads a sound bank or frees its
+    /// sampler. CoreAudio shares state between every sampler in the process
+    /// without locking it, so two of those at once (an export runs on its
+    /// own thread while other tabs use the main one) trap or crash inside
+    /// CoreAudio. Rendering and notes don't need it.
+    private static let samplerLock = NSLock()
     private var hostedInstrument: AVAudioUnitMIDIInstrument?
     /// The instrument goes through its own mixer, so the volume slider turns
     /// down the tune and leaves the metronome where it is.
@@ -358,7 +366,7 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
         engine.connect(sampler, to: instrumentMixer, format: nil)
         clickPlayer = ClickPlayer(engine: engine)
         do {
-            try engine.start()
+            try Self.samplerLock.withLock { try engine.start() }
         } catch {
             print("PipePlayer: audio engine failed to start (\(error)). Local audio will be silent; MIDI-out still works.")
         }
@@ -397,6 +405,17 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
             self.harmonyLevel = level
             self.rebuildEvents(preservingPosition: true)
         }.store(in: &settingsObservations)
+    }
+
+    deinit {
+        Self.samplerLock.withLock {
+            // Drained before the lock goes, so nothing frees the sampler later.
+            autoreleasepool {
+                engine.stop()
+                engine.detach(sampler)
+                sampler = nil
+            }
+        }
     }
 
     private var isRestoringInstrument = false
@@ -535,6 +554,8 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
         silenceAllNotes()
         clickPlayer.suspend()
         defer { clickPlayer.resume() }
+        Self.samplerLock.lock()
+        defer { Self.samplerLock.unlock() }
         engine.pause()
         if let old = hostedInstrument {
             engine.disconnectNodeOutput(old)
@@ -557,6 +578,8 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
         silenceAllNotes()
         clickPlayer.suspend()
         defer { clickPlayer.resume() }
+        Self.samplerLock.lock()
+        defer { Self.samplerLock.unlock() }
         engine.pause()
         engine.disconnectNodeOutput(old)
         engine.detach(old)
@@ -581,12 +604,14 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
             return
         }
         do {
-            try sampler.loadSoundBankInstrument(
-                at: URL(fileURLWithPath: path),
-                program: UInt8(program),
-                bankMSB: UInt8(kAUSampler_DefaultMelodicBankMSB),
-                bankLSB: UInt8(kAUSampler_DefaultBankLSB)
-            )
+            try Self.samplerLock.withLock {
+                try sampler.loadSoundBankInstrument(
+                    at: URL(fileURLWithPath: path),
+                    program: UInt8(program),
+                    bankMSB: UInt8(kAUSampler_DefaultMelodicBankMSB),
+                    bankLSB: UInt8(kAUSampler_DefaultBankLSB)
+                )
+            }
         } catch {
             print("PipePlayer: couldn't load \(GeneralMIDI.name(forProgram: program)) from \(path) (\(error)); local audio playback will be silent.")
             return
@@ -1148,7 +1173,9 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
 
         let wasEngineRunning = engine.isRunning
         let renderFormat = engine.mainMixerNode.outputFormat(forBus: 0)
-        let instrument = activeInstrument
+        // Only the plugin: the render mustn't hold the sampler, or its thread
+        // could be the one to free it, outside `samplerLock`.
+        let hosted = hostedInstrument
         let totalDuration = duration + (isLeadInEnabled ? leadInDuration : 0)
         let sampleRate = renderFormat.sampleRate
         let totalFrames = AVAudioFramePosition((totalDuration * sampleRate).rounded(.up))
@@ -1211,7 +1238,7 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
                     timeline: finalTimeline,
                     totalFrames: totalFrames,
                     renderFormat: renderFormat,
-                    instrument: instrument,
+                    instrument: hosted ?? self.sampler,
                     outputFile: outputFile,
                     wasEngineRunning: wasEngineRunning
                 )
@@ -1278,16 +1305,19 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
         clickPlayer.suspend()
         // Set first, so it runs last: once the engine is back.
         defer { clickPlayer.resume() }
-        engine.stop()
         let maxFrames: AVAudioFrameCount = 4096
+        Self.samplerLock.lock()
+        engine.stop()
         do {
             try engine.enableManualRenderingMode(.offline, format: renderFormat, maximumFrameCount: maxFrames)
             try engine.start()
         } catch {
             engine.disableManualRenderingMode()
             if wasEngineRunning { try? engine.start() }
+            Self.samplerLock.unlock()
             return .failure(AudioExportError.renderSetupFailed(error))
         }
+        Self.samplerLock.unlock()
 
         // The stop()/enableManualRenderingMode()/start() cycle above
         // reconfigures the underlying Audio Unit for the new (offline)
@@ -1307,6 +1337,8 @@ final class PlaybackEngine: ObservableObject, @unchecked Sendable {
             for channel: UInt8 in 0...15 {
                 for note: UInt8 in 0...127 { instrument.stopNote(note, onChannel: channel) }
             }
+            Self.samplerLock.lock()
+            defer { Self.samplerLock.unlock() }
             engine.stop()
             engine.disableManualRenderingMode()
             if wasEngineRunning {
