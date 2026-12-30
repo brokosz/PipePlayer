@@ -40,12 +40,15 @@ struct TransportControlsView: View {
                 Image(systemName: "stop.fill")
             }
             .glassButton(otherwise: .bordered)
+            .accessibilityLabel("Stop")
+            .help("Stop and go back to the start")
 
             Button(action: engine.togglePlayPause) {
                 Image(systemName: engine.state == .playing ? "pause.fill" : "play.fill")
                     .font(.title2)
             }
             .glassButton(prominent: true, otherwise: .borderedProminent)
+            .accessibilityLabel(engine.state == .playing ? "Pause" : "Play")
             .help("Play or pause (Space)")
 
             // Like Music's repeat / repeat-one: each tap moves on
@@ -67,12 +70,21 @@ struct TransportControlsView: View {
             .toggleStyle(.button)
             .glassToggle(isOn: engine.loopMode != .off)
             .help(loopHelp)
+            // A button that steps through its settings, not an on/off one.
+            .accessibilityRepresentation {
+                Button("Loop", action: engine.cycleLoopMode)
+                    .accessibilityValue(SpokenText.loop(
+                        engine.loopMode, isSet: engine.segments.count > 1, partCount: engine.loopedParts?.count ?? 0
+                    ))
+                    .accessibilityHint(loopHelp)
+            }
 
             Toggle(isOn: $engine.isDroneEnabled) {
                 Image(systemName: "waveform")
             }
             .toggleStyle(.button)
             .glassToggle(isOn: engine.isDroneEnabled)
+            .accessibilityLabel("Drone")
             .help("Drone — a continuous bagpipe drone underneath the melody (needs a soundfont with a drone sample, like the bundled Highland Bagpipe one)")
 
             // E for the note the lead-in plays. The click track is the
@@ -116,18 +128,9 @@ struct TransportControlsView: View {
                 }
             }
 
-            // HIG: a slider shows its range with icons, like Music's.
-            // Snaps to 10% marks.
-            Slider(value: $soundSettings.volume, in: 0...1, step: 0.1) {
-                Text("Volume")
-            } minimumValueLabel: {
-                Image(systemName: "speaker.fill").foregroundStyle(.secondary)
-            } maximumValueLabel: {
-                Image(systemName: "speaker.wave.3.fill").foregroundStyle(.secondary)
-            }
+            LevelSlider("Volume", value: $soundSettings.volume)
             .labelsHidden()
             .frame(minWidth: 70, idealWidth: isCompact ? 70 : 150, maxWidth: 150)
-            .accessibilityLabel("Volume")
 
             Spacer(minLength: 0)
 
@@ -138,7 +141,8 @@ struct TransportControlsView: View {
                     }
                 }
             } label: {
-                Image(systemName: "square.and.arrow.up")
+                // Named here: a label on the menu itself isn't passed on.
+                Label("Export", systemImage: "square.and.arrow.up").labelStyle(.iconOnly)
             }
             .menuStyle(.borderlessButton)
             .glassMenu()
@@ -147,13 +151,14 @@ struct TransportControlsView: View {
 
             Toggle(isOn: $engine.isMIDIOutputEnabled) {
                 if isCompact {
-                    Image(systemName: "pianokeys").accessibilityLabel("MIDI Out")
+                    Image(systemName: "pianokeys")
                 } else {
                     Label("MIDI Out", systemImage: "pianokeys")
                 }
             }
             .toggleStyle(.button)
             .glassToggle(isOn: engine.isMIDIOutputEnabled)
+            .accessibilityLabel("MIDI Out")
             .disabled(!engine.isMIDIOutputAvailable)
             .help(engine.isMIDIOutputAvailable
                   ? "Send this tune out the \"PipePlayer\" virtual MIDI port"
@@ -187,6 +192,7 @@ struct TransportControlsView: View {
                         .multilineTextAlignment(.trailing)
                         .textFieldStyle(.roundedBorder)
                         .focused($isTempoFieldFocused)
+                        .accessibilityLabel("Tempo")
                         .onSubmit {
                             commitTempoDraft()
                             // So Space plays again, rather than typing here.
@@ -195,7 +201,7 @@ struct TransportControlsView: View {
                             let window = OpenTabs.shared.all.first { $0.engine === engine }?.window
                             DispatchQueue.main.async { window?.makeFirstResponder(nil) }
                         }
-                    Stepper("", value: tempoBinding, in: Self.tempoRange)
+                    Stepper("Tempo", value: tempoBinding, in: Self.tempoRange)
                         .labelsHidden()
                     Text("BPM")
                         .foregroundStyle(.secondary)
@@ -230,12 +236,12 @@ struct TransportControlsView: View {
                         Text(engine.hostedComponent?.name ?? "Loading plugin…")
                             .foregroundStyle(.secondary)
                         if engine.isLoadingAudioUnit {
-                            ProgressView().controlSize(.small)
+                            ProgressView().controlSize(.small).accessibilityLabel("Loading plugin")
                         }
                         Button("Edit Plugin…") { showPluginWindow() }
                             .disabled(engine.hostedComponent == nil)
                     } else {
-                        Picker("", selection: $engine.instrumentProgram) {
+                        Picker("Instrument", selection: $engine.instrumentProgram) {
                             if !engine.customSoundFontPresets.isEmpty {
                                 ForEach(engine.customSoundFontPresets, id: \.program) { preset in
                                     Text(preset.name).tag(preset.program)
@@ -282,11 +288,13 @@ struct TransportControlsView: View {
     private var exportStatusBar: some View {
         HStack(spacing: 10) {
             ProgressView(value: engine.exportProgress)
+                .accessibilityLabel("Exporting")
             Text("Exporting…")
                 .font(.caption)
                 .foregroundStyle(.secondary)
             Button("Cancel") { engine.cancelExport() }
                 .font(.caption)
+                .accessibilityLabel("Cancel Export")
         }
     }
 
@@ -348,6 +356,15 @@ struct TransportControlsView: View {
                     if !editing { engine.seek(to: scrubberValue) }
                 }
             )
+            .accessibilityLabel("Time")
+            .accessibilityValue(SpokenText.time(engine.currentTime, of: engine.duration))
+            .accessibilityAdjustableAction { direction in
+                switch direction {
+                case .increment: engine.seek(to: engine.currentTime + 5)
+                case .decrement: engine.seek(to: engine.currentTime - 5)
+                @unknown default: break
+                }
+            }
             HStack {
                 Text(formatted(isScrubbing ? scrubberValue : engine.currentTime))
                 Spacer()
@@ -355,6 +372,8 @@ struct TransportControlsView: View {
             }
             .font(.caption)
             .foregroundStyle(.secondary)
+            // The slider says both.
+            .accessibilityHidden(true)
         }
     }
 

@@ -34,8 +34,8 @@ struct ContentView: View {
     @SceneStorage("PipePlayer.untitledSet") private var savedUntitledSet: Data = Data()
     @Environment(\.openWindow) private var openWindow
 
-    init() {
-        let state = AppState()
+    init(state: AppState? = nil) {
+        let state = state ?? AppState()
         _appState = StateObject(wrappedValue: state)
         engine = state.engine
     }
@@ -193,7 +193,7 @@ struct ContentView: View {
     /// Nothing when the file doesn't state one.
     @ViewBuilder private var meterLabel: some View {
         if let meter = engine.currentMeter {
-            Text("·").foregroundStyle(.tertiary)
+            Text("·").foregroundStyle(.tertiary).accessibilityHidden(true)
             Text(meter.text)
                 .fixedSize()
                 .help("Time signature")
@@ -207,6 +207,7 @@ struct ContentView: View {
                 if appState.isSet {
                     HStack(spacing: 6) {
                         InlineEditableText(
+                            name: "Set Name",
                             text: appState.setList?.name ?? "",
                             font: .title2.bold(),
                             isEditable: !appState.isSetLocked,
@@ -236,6 +237,7 @@ struct ContentView: View {
                 } else if let tune = appState.tune {
                     // Click any of them to change it in the tune's file.
                     InlineEditableText(
+                        name: "Title",
                         text: tune.title,
                         font: .title2.bold(),
                         help: "Click to change the title in the tune's file",
@@ -244,6 +246,7 @@ struct ContentView: View {
                     )
                     HStack(spacing: 6) {
                         InlineEditableText(
+                            name: "Type",
                             text: tune.displayType ?? "",
                             placeholder: "Add type",
                             editingText: tune.typeText ?? "",
@@ -251,8 +254,9 @@ struct ContentView: View {
                             commit: { try appState.setTuneInfo(.type, to: $0) },
                             onError: { appState.errorMessage = $0 }
                         )
-                        Text("·").foregroundStyle(.tertiary)
+                        Text("·").foregroundStyle(.tertiary).accessibilityHidden(true)
                         InlineEditableText(
+                            name: "Composer",
                             text: tune.composer ?? "",
                             placeholder: "Add composer",
                             help: "Composer — click to change it in the tune's file",
@@ -280,6 +284,7 @@ struct ContentView: View {
             Image(systemName: "music.note")
                 .font(.system(size: 48))
                 .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
             Text("Open or drop an .abc, .bww, .bmw, .musicxml, or .mxl file to play it.")
                 .foregroundStyle(.secondary)
         }
@@ -530,6 +535,8 @@ private extension View {
 /// composer. Empty, it shows `placeholder` faintly, so there's something
 /// to click.
 private struct InlineEditableText: View {
+    /// What it is, for VoiceOver: "Composer".
+    let name: String
     let text: String
     var placeholder = ""
     var font: Font = .body
@@ -551,6 +558,7 @@ private struct InlineEditableText: View {
                 .textFieldStyle(.plain)
                 .font(font)
                 .focused($isFocused)
+                .accessibilityLabel(name)
                 .onSubmit(save)
                 .onExitCommand { isEditing = false }
                 .onChange(of: isFocused) { focused in
@@ -560,21 +568,27 @@ private struct InlineEditableText: View {
                 .frame(minWidth: 120, alignment: .leading)
         } else if !isEditable {
             Text(text).font(font)
+                .accessibilityLabel("\(name), \(text)")
         } else {
-            Group {
-                if text.isEmpty {
-                    Text(placeholder).foregroundStyle(.tertiary)
-                } else {
-                    Text(text)
-                }
-            }
-            .font(font)
-            .contentShape(Rectangle())
-            .onTapGesture {
+            Button {
                 draft = editingText ?? text
                 isEditing = true
+            } label: {
+                Group {
+                    if text.isEmpty {
+                        Text(placeholder).foregroundStyle(.tertiary)
+                    } else {
+                        Text(text)
+                    }
+                }
+                .font(font)
+                .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
             .help(help)
+            .accessibilityLabel(name)
+            .accessibilityValue(text.isEmpty ? "none" : text)
+            .accessibilityHint("Edits it")
         }
     }
 

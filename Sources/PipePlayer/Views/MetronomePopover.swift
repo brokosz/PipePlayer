@@ -67,15 +67,8 @@ struct MetronomePopover: View {
                 .fixedSize()
             }
             row("Click volume") {
-                Slider(value: $settings.volume, in: 0...1, step: 0.1) {
-                    Text("Click volume")
-                } minimumValueLabel: {
-                    Image(systemName: "speaker.fill").foregroundStyle(.secondary)
-                } maximumValueLabel: {
-                    Image(systemName: "speaker.wave.3.fill").foregroundStyle(.secondary)
-                }
+                LevelSlider("Click volume", value: $settings.volume)
                 .labelsHidden()
-                .accessibilityLabel("Click volume")
                 .help("Only the metronome. The volume slider in the main window is only the tune.")
             }
         }

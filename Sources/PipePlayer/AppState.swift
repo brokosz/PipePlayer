@@ -396,6 +396,20 @@ final class AppState: ObservableObject {
         setChanged()
     }
 
+    /// Move Up (-1) and Move Down (1): reordering without dragging.
+    func canMoveSetEntry(_ id: UUID, by offset: Int) -> Bool {
+        guard !isSetLocked, let entries = setList?.entries,
+              let index = entries.firstIndex(where: { $0.id == id }) else { return false }
+        return entries.indices.contains(index + offset)
+    }
+
+    func moveSetEntry(_ id: UUID, by offset: Int) {
+        guard canMoveSetEntry(id, by: offset),
+              let index = setList?.entries.firstIndex(where: { $0.id == id }) else { return }
+        // `move` counts places before the entry is lifted out.
+        moveSetEntries(from: [index], to: offset > 0 ? index + offset + 1 : index + offset)
+    }
+
     /// Saves the set to `url` — the first save of an untitled set, or a
     /// save elsewhere. Later edits save there automatically.
     func saveSet(to url: URL) throws {

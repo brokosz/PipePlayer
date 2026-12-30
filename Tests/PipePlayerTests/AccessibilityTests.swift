@@ -1,0 +1,187 @@
+import Testing
+import AppKit
+import SwiftUI
+@testable import PipePlayer
+
+/// The words, without a window.
+struct SpokenTextTests {
+    @Test func parts() {
+        #expect(SpokenText.part(2, of: 4, isRepeated: true) == "Part 2 of 4, repeated")
+        #expect(SpokenText.part(1, of: 2, isRepeated: false, tune: "Alpha") == "Part 1 of 2, Alpha")
+        #expect(SpokenText.partState(isCurrent: true, isLooping: true) == "current, looping")
+        #expect(SpokenText.partState(isCurrent: false, isLooping: false) == "")
+    }
+
+    @Test func times() {
+        #expect(SpokenText.time(51, of: 214) == "51 seconds of 3 minutes, 34 seconds")
+        #expect(SpokenText.time(0, of: 60) == "0 seconds of 1 minute")
+    }
+
+    @Test func loops() {
+        #expect(SpokenText.loop(.off, isSet: true, partCount: 0) == "off")
+        #expect(SpokenText.loop(.tune, isSet: false, partCount: 0) == "tune")
+        #expect(SpokenText.loop(.tune, isSet: true, partCount: 0) == "set")
+        #expect(SpokenText.loop(.tuneInSet, isSet: true, partCount: 0) == "this tune")
+        #expect(SpokenText.loop(.part, isSet: false, partCount: 1) == "current part")
+        #expect(SpokenText.loop(.part, isSet: false, partCount: 3) == "3 parts")
+    }
+
+    @Test func setRows() {
+        #expect(SpokenText.setRow(1, title: "Alpha", harmonies: ["Seconds"], problem: nil, tempo: 90, state: "playing")
+                == "1, Alpha, with Seconds, 90 beats per minute, playing")
+        #expect(SpokenText.setRow(2, title: "Beta", harmonies: [], problem: "File not found", tempo: nil)
+                == "2, Beta, File not found")
+    }
+}
+
+/// The main window, read the way VoiceOver reads it.
+@MainActor
+@Suite(.serialized)
+struct AccessibilityTests {
+    private static let twoParts = """
+    X:1
+    T:Alpha
+    M:4/4
+    L:1/4
+    Q:1/4=60
+    K:HP
+    |:ABcd|efga:|
+    |:aaaa|eeee:|
+    """
+
+    private func file(_ title: String) throws -> URL {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".abc")
+        try Self.twoParts.replacingOccurrences(of: "Alpha", with: title).write(to: url, atomically: true, encoding: .utf8)
+        return url
+    }
+
+    private func withWindow(set isSet: Bool, _ body: (AppState, NSWindow) async throws -> Void) async throws {
+        AccessibilityTree.turnOn()
+        let state = AppState(recents: AppStateTests.scratchRecents())
+        let alpha = try file("Alpha"), beta = try file("Beta")
+        if isSet {
+            state.newSet()
+            state.addToSet(urls: [alpha, beta])
+        } else {
+            state.open(url: alpha)
+            state.addHarmony(urls: [beta])
+        }
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: ContentView(state: state))
+        window.orderFront(nil)
+        defer { window.close() }
+        try await settle()
+        try await body(state, window)
+    }
+
+    private func settle() async throws { try await Task.sleep(for: .milliseconds(500)) }
+
+    /// Add a control and forget to name it, and this fails.
+    @Test(arguments: [false, true])
+    func everyControlHasAName(isSet: Bool) async throws {
+        try await withWindow(set: isSet) { _, window in
+            let roles: [NSAccessibility.Role] = [.button, .checkBox, .radioButton, .menuButton, .popUpButton, .slider, .textField, .incrementor]
+            let controls = AccessibilityTree(window).elements.filter { element in
+                roles.contains { $0.rawValue == element.role } && element.parentRole != NSAccessibility.Role.incrementor.rawValue
+            }
+            #expect(controls.count > 15)
+            #expect(controls.filter { $0.label.isEmpty }.map(\.summary) == [])
+            // The names macOS gives a bare symbol, when we give none.
+            let symbolNames: Set = ["Repeat", "Repeat 1", "Audio Waveform", "Share", "Close", "Add", "Remove", "Volume Lower", "Volume Higher"]
+            #expect(controls.map(\.label).filter(symbolNames.contains) == [])
+        }
+    }
+
+    @Test func theTransportSaysWhatItIsAndHowItIsSet() async throws {
+        try await withWindow(set: false) { state, window in
+            let tree = AccessibilityTree(window)
+            for name in ["Stop", "Play", "Loop", "Drone", "Lead-in", "Metronome", "Metronome Options", "Volume", "Export", "MIDI Out", "Time", "Tempo", "Instrument"] {
+                #expect(tree.first(labelled: name) != nil, "no \(name)")
+            }
+            #expect(tree.first(labelled: "Loop")?.value == "off")
+            #expect(tree.first(.slider, labelled: "Volume")?.value.hasSuffix("%") == true)
+            #expect(tree.first(labelled: "Time")?.value == "0 seconds of 32 seconds")
+
+            #expect(tree.first(labelled: "Loop")?.press() == true)
+            #expect(state.engine.loopMode == .tune)
+            #expect(tree.first(labelled: "Time")?.increment() == true)
+            #expect(state.engine.currentTime == 5)
+        }
+    }
+
+    @Test func partsAreButtonsThatJumpAndLoop() async throws {
+        try await withWindow(set: false) { state, window in
+            var tree = AccessibilityTree(window)
+            #expect(tree.first(.button, labelled: "Part 1 of 2, repeated")?.value == "current")
+            let second = try #require(tree.first(.button, labelled: "Part 2 of 2, repeated"))
+            #expect(second.press())
+            #expect(state.engine.currentTime == state.engine.partTimeline[1].start)
+
+            state.engine.seek(to: 0)
+            #expect(second.perform("Loop up to here"))
+            #expect(state.engine.loopedParts == 0...1)
+            try await settle()
+            tree = AccessibilityTree(window)
+            #expect(tree.first(.button, labelled: "Part 1 of 2, repeated")?.value == "current, looping")
+            #expect(tree.first(labelled: "Loop")?.value == "2 parts")
+        }
+    }
+
+    @Test func titlesAreButtonsThatEdit() async throws {
+        try await withWindow(set: false) { _, window in
+            let tree = AccessibilityTree(window)
+            #expect(tree.first(.button, labelled: "Title")?.value == "Alpha")
+            let composer = try #require(tree.first(.button, labelled: "Composer"))
+            #expect(composer.value == "none")
+            #expect(composer.press())
+            try await settle()
+            #expect(AccessibilityTree(window).first(.textField, labelled: "Composer") != nil)
+        }
+    }
+
+    @Test func aSetsTuneNamesJump() async throws {
+        try await withWindow(set: true) { state, window in
+            let tree = AccessibilityTree(window)
+            #expect(tree.first(.button, labelled: "Set Name") != nil)
+            let beta = try #require(tree.first(.button, labelled: "Jump to Beta"))
+            #expect(beta.press())
+            #expect(state.engine.currentTime == state.engine.segmentStarts[1])
+        }
+    }
+
+    @Test func aSetsRowsReadAsOneSentenceAndCanMove() async throws {
+        try await withWindow(set: true) { state, window in
+            func table(_ view: NSView) -> NSTableView? { (view as? NSTableView) ?? view.subviews.lazy.compactMap(table).first }
+            let content = try #require(window.contentView)
+            let list = try #require(table(content))
+            let row = try #require(list.rowView(atRow: 0, makeIfNecessary: true))
+            let elements = AccessibilityTree(under: row).elements
+            let spoken = try #require(elements.first { ($0.label + $0.value).hasPrefix("1, Alpha") })
+            #expect(spoken.label + spoken.value == "1, Alpha, 60 beats per minute, current")
+            #expect(spoken.perform("Move Down"))
+            #expect(state.segmentTitles == ["Beta", "Alpha"])
+        }
+    }
+
+    // MARK: - Reordering without dragging
+
+    @Test func moveUpAndDown() throws {
+        let state = AppState(recents: AppStateTests.scratchRecents())
+        state.newSet()
+        state.addToSet(urls: [try file("A"), try file("B"), try file("C")])
+        let ids = try #require(state.setList).entries.map(\.id)
+        func order() -> [Int] { state.setList!.entries.map { ids.firstIndex(of: $0.id)! } }
+
+        #expect(!state.canMoveSetEntry(ids[0], by: -1))
+        #expect(!state.canMoveSetEntry(ids[2], by: 1))
+        state.moveSetEntry(ids[0], by: 1)
+        #expect(order() == [1, 0, 2])
+        state.moveSetEntry(ids[2], by: -1)
+        #expect(order() == [1, 2, 0])
+        state.moveSetEntry(ids[0], by: 1)
+        #expect(order() == [1, 2, 0])
+        state.setSetLocked(true)
+        #expect(!state.canMoveSetEntry(ids[0], by: -1))
+    }
+}

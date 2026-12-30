@@ -32,6 +32,7 @@ struct VoiceMuteControlsView: View {
                             }
                             .buttonStyle(.borderless)
                             .help("Remove Harmony")
+                            .accessibilityLabel("Remove Harmony \(voice.name)")
                         }
                     }
                     .contextMenu {

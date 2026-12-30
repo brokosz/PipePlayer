@@ -88,24 +88,11 @@ private struct SoundSettingsTab: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            levelSlider("Drone level", value: $settings.droneLevel)
-            levelSlider("Harmony level", value: $settings.harmonyLevel)
+            LevelSlider("Drone level", value: $settings.droneLevel)
+            LevelSlider("Harmony level", value: $settings.harmonyLevel)
         }
         .padding(20)
         .onAppear { plugins = AudioUnitCatalog.availableInstruments() }
-    }
-
-    /// Like the main window's volume slider: speaker icons at each end,
-    /// snapping to 10% marks.
-    private func levelSlider(_ title: String, value: Binding<Double>) -> some View {
-        Slider(value: value, in: 0...1, step: 0.1) {
-            Text(title)
-        } minimumValueLabel: {
-            Image(systemName: "speaker.fill").foregroundStyle(.secondary)
-        } maximumValueLabel: {
-            Image(systemName: "speaker.wave.3.fill").foregroundStyle(.secondary)
-        }
-        .accessibilityLabel(title)
     }
 
     @ViewBuilder private var pluginItems: some View {

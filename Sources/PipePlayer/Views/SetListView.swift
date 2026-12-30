@@ -18,6 +18,11 @@ struct SetListView: View {
                         .tag(entry.id)
                         .contextMenu {
                             if !locked {
+                                Button("Move Up") { appState.moveSetEntry(entry.id, by: -1) }
+                                    .disabled(!appState.canMoveSetEntry(entry.id, by: -1))
+                                Button("Move Down") { appState.moveSetEntry(entry.id, by: 1) }
+                                    .disabled(!appState.canMoveSetEntry(entry.id, by: 1))
+                                Divider()
                                 Button("Remove from Set") { remove(entry.id) }
                                 Divider()
                                 Button("Add Harmony…") {
@@ -39,6 +44,7 @@ struct SetListView: View {
                 .onMove(perform: locked ? nil : { appState.moveSetEntries(from: $0, to: $1) })
             }
             .listStyle(.bordered(alternatesRowBackgrounds: true))
+            .accessibilityLabel("Tunes")
             // Selecting a row jumps to that tune. No tap gesture on the rows:
             // on macOS one stops the List from selecting, which killed the
             // highlight, − and Delete.
@@ -63,6 +69,7 @@ struct SetListView: View {
                 }
                 .disabled(locked)
                 .help("Add tunes to the set")
+                .accessibilityLabel("Add Tunes")
                 Divider().frame(height: 16)
                 Button {
                     if let selection { remove(selection) }
@@ -71,6 +78,7 @@ struct SetListView: View {
                 }
                 .disabled(selection == nil || locked)
                 .help("Remove the selected tune")
+                .accessibilityLabel("Remove Tune")
                 Spacer()
             }
             .glassButton(otherwise: .borderless)
@@ -93,6 +101,11 @@ struct SetListView: View {
         let segment = appState.segmentIndex(ofEntry: entry.id)
         let problem = appState.entryProblems[entry.id]
         let isPlaying = segment != nil && segment == engine.currentSegmentIndex && !engine.segments.isEmpty
+        let tempo = segment.flatMap { index -> Int? in
+            guard engine.segments.indices.contains(index) else { return nil }
+            let tune = engine.segments[index]
+            return Int((tune.tempo / tune.displayTempoScaleFactor).rounded())
+        }
         return HStack(spacing: 8) {
             Text("\(number)")
                 .monospacedDigit()
@@ -112,14 +125,23 @@ struct SetListView: View {
                 }
             }
             Spacer()
-            if let segment, engine.segments.indices.contains(segment) {
-                let tune = engine.segments[segment]
-                Text("\(Int((tune.tempo / tune.displayTempoScaleFactor).rounded()))")
+            if let tempo {
+                Text("\(tempo)")
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
             }
         }
         .opacity(problem == nil ? 1 : 0.5)
+        .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isStaticText)
+        .accessibilityLabel(SpokenText.setRow(
+            number, title: title(of: entry, segment: segment),
+            harmonies: appState.harmonyNames(ofEntry: entry.id), problem: problem, tempo: tempo,
+            // Not a value: a plain row's isn't passed on.
+            state: isPlaying ? (engine.state == .playing ? "playing" : "current") : nil
+        ))
+        .accessibilityAction(named: "Move Up") { appState.moveSetEntry(entry.id, by: -1) }
+        .accessibilityAction(named: "Move Down") { appState.moveSetEntry(entry.id, by: 1) }
     }
 
     private func title(of entry: SetList.Entry, segment: Int?) -> String {

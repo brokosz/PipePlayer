@@ -58,6 +58,10 @@ struct PartProgressView: View {
                     Text("· " + loopDescription)
                 }
             }
+            .accessibilityElement(children: .ignore)
+            .accessibilityAddTraits(.isStaticText)
+            .accessibilityLabel([currentPartDescription, loopDescription].compactMap { $0 }
+                .joined(separator: ", ").replacingOccurrences(of: " ·", with: ","))
             .font(.caption)
             .foregroundStyle(.secondary)
         }
@@ -81,14 +85,18 @@ struct PartProgressView: View {
                 let parts = timeline.filter { $0.tuneIndex == tuneIndex }
                 let span = parts.reduce(0) { $0 + width($1) } + spacing * CGFloat(max(parts.count - 1, 0))
                 if !parts.isEmpty {
-                    Text(title)
-                        .font(.caption.weight(tuneIndex == activeTuneIndex ? .semibold : .regular))
-                        .foregroundStyle(tuneIndex == activeTuneIndex ? Color.accentColor : Color.secondary)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                        .frame(width: max(0, span), alignment: .leading)
-                        .contentShape(Rectangle())
-                        .onTapGesture { onSeek(parts[0].start) }
+                    Button { onSeek(parts[0].start) } label: {
+                        Text(title)
+                            .font(.caption.weight(tuneIndex == activeTuneIndex ? .semibold : .regular))
+                            .foregroundStyle(tuneIndex == activeTuneIndex ? Color.accentColor : Color.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                            .frame(width: max(0, span), alignment: .leading)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Jump to \(title)")
+                    .accessibilityValue(tuneIndex == activeTuneIndex ? "current" : "")
                 }
             }
         }
@@ -105,42 +113,55 @@ struct PartProgressView: View {
         // One repeat sign for the run, on its first part.
         let showsLoopIcon = isLooped && position == loopedParts?.lowerBound
 
-        return ZStack(alignment: .leading) {
-            RoundedRectangle(cornerRadius: 5)
-                .fill(Color.secondary.opacity(0.15))
-            GeometryReader { inner in
-                RoundedRectangle(cornerRadius: 5)
-                    .fill(isActive ? Color.accentColor : Color.secondary.opacity(0.45))
-                    .frame(width: inner.size.width * progress)
-            }
-            // White only once the fill has reached the label — before that
-            // it sits on the empty track, where white all but disappears.
-            HStack(spacing: 3) {
-                Text("\(part.partIndex + 1)")
-                if showsLoopIcon {
-                    Image(systemName: "repeat")
-                }
-            }
-            .font(.caption2.bold())
-            .foregroundStyle(isActive && progress * width > (showsLoopIcon ? 36 : 24) ? Color.white : isActive ? Color.accentColor : Color.secondary)
-            .padding(.leading, 6)
-            if isLooped {
-                RoundedRectangle(cornerRadius: 5)
-                    .strokeBorder(Color.accentColor, lineWidth: 2)
-            }
-        }
-        .frame(width: max(0, width))
-        .contentShape(Rectangle())
-        .onTapGesture {
+        let help = isLooped
+            ? "Part \(part.partIndex + 1) is looping — shift-click another part to loop up to it"
+            : "Jump to Part \(part.partIndex + 1) — shift-click to loop up to here"
+
+        return Button {
             if NSEvent.modifierFlags.contains(.shift) {
                 onExtendLoop(position)
             } else {
                 onSeek(part.start)
             }
+        } label: {
+            ZStack(alignment: .leading) {
+                RoundedRectangle(cornerRadius: 5)
+                    .fill(Color.secondary.opacity(0.15))
+                GeometryReader { inner in
+                    RoundedRectangle(cornerRadius: 5)
+                        .fill(isActive ? Color.accentColor : Color.secondary.opacity(0.45))
+                        .frame(width: inner.size.width * progress)
+                }
+                // White only once the fill has reached the label — before that
+                // it sits on the empty track, where white all but disappears.
+                HStack(spacing: 3) {
+                    Text("\(part.partIndex + 1)")
+                    if showsLoopIcon {
+                        Image(systemName: "repeat")
+                    }
+                }
+                .font(.caption2.bold())
+                .foregroundStyle(isActive && progress * width > (showsLoopIcon ? 36 : 24) ? Color.white : isActive ? Color.accentColor : Color.secondary)
+                .padding(.leading, 6)
+                if isLooped {
+                    RoundedRectangle(cornerRadius: 5)
+                        .strokeBorder(Color.accentColor, lineWidth: 2)
+                }
+            }
+            .frame(width: max(0, width))
+            .contentShape(Rectangle())
         }
-        .help(isLooped
-              ? "Part \(part.partIndex + 1) is looping — shift-click another part to loop up to it"
-              : "Jump to Part \(part.partIndex + 1) — shift-click to loop up to here")
+        .buttonStyle(.plain)
+        .help(help)
+        .accessibilityLabel(SpokenText.part(
+            part.partIndex + 1,
+            of: timeline.filter { $0.tuneIndex == part.tuneIndex }.count,
+            isRepeated: part.hasRepeat,
+            tune: tuneTitles.indices.contains(part.tuneIndex) ? tuneTitles[part.tuneIndex] : nil
+        ))
+        .accessibilityValue(SpokenText.partState(isCurrent: position == activePosition, isLooping: isLooped))
+        .accessibilityHint("Jumps to this part")
+        .accessibilityAction(named: "Loop up to here") { onExtendLoop(position) }
     }
 
     /// "Looping Parts 2–4" for a run of parts; nil for one part or none.

@@ -148,4 +148,44 @@ struct TransportKeysTests {
 
         #expect(!TransportKeys.handle(keyCode: 124, modifiers: [], isRepeat: false, windowNumber: -5))
     }
+
+    /// Tab to a control and Space and the arrows work it. Having the focus
+    /// isn't enough: with keyboard navigation on, a new window gives it to
+    /// its first control.
+    @Test func afterTabTheKeysWorkTheHighlightedControl() async throws {
+        let wasOn = TransportKeys.isKeyboardNavigationOn
+        defer { TransportKeys.isKeyboardNavigationOn = wasOn }
+        TransportKeys.isKeyboardNavigationOn = { true }
+        let state = AppState(recents: AppStateTests.scratchRecents())
+        state.engine.load(voices: fourPartEngine().voices)
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 300, height: 200), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let button = NSButton(title: "Stop", target: nil, action: nil)
+        window.contentView?.addSubview(button)
+        window.orderFront(nil)
+        state.window = window
+        OpenTabs.shared.register(state)
+        defer { OpenTabs.shared.unregister(state); window.close() }
+        func press(_ keyCode: UInt16) -> Bool {
+            TransportKeys.handle(keyCode: keyCode, modifiers: [], isRepeat: false, windowNumber: window.windowNumber)
+        }
+
+        #expect(window.makeFirstResponder(button))
+        #expect(press(124))
+        #expect(!press(48), "Tab itself always goes through")
+        #expect(!press(124))
+        #expect(!press(49))
+        // Nothing highlighted: back to the transport.
+        window.makeFirstResponder(nil)
+        #expect(press(124))
+        // So does a click.
+        window.makeFirstResponder(button)
+        #expect(!press(124))
+        TransportKeys.clicked(windowNumber: window.windowNumber)
+        #expect(press(124))
+        // Without keyboard navigation Tab highlights no buttons.
+        TransportKeys.isKeyboardNavigationOn = { false }
+        #expect(!press(48))
+        #expect(press(123))
+    }
 }
