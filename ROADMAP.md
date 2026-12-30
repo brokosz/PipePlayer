@@ -22,7 +22,7 @@ Things planned but not started.
 
 ## Mac App Store
 
-1.11.0 build 2 was uploaded for TestFlight on 2026-12-30 (see
+1.11.0 build 3 was uploaded for TestFlight on 2026-12-30 (see
 [DEVELOPMENT.md](DEVELOPMENT.md#the-mac-app-store-app)). Sandboxed, no
 Sparkle, built from the same code as the GitHub build. Still to check:
 
