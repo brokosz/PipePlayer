@@ -2,6 +2,22 @@
 
 Things planned but not started.
 
+## Library
+
+Next: a library window on the Mac sharing the iPhone and iPad's iCloud
+library, and folders on every version (see the
+[design](docs/superpowers/specs/2026-12-30-library-folders-design.md)).
+
+After that, on every version:
+
+- **Tags.** A tune can have several, where it can only be in one folder.
+- **Smart folders.** Saved searches that fill themselves, by tag, type or
+  time signature.
+- **Sorting** by more than name: date added, last played, type, composer.
+- **Sharing** a folder or set with other people, such as a band.
+- **Bringing in tunes already on the Mac.** Finds them and copies them in,
+  without adding each by hand.
+
 ## Homebrew cask
 
 `brew install --cask pipeplayer`.
