@@ -152,7 +152,14 @@ struct AccessibilityTests {
 
     @Test func aSetsRowsReadAsOneSentenceAndCanMove() async throws {
         try await withWindow(set: true) { state, window in
-            func table(_ view: NSView) -> NSTableView? { (view as? NSTableView) ?? view.subviews.lazy.compactMap(table).first }
+            // Not with `??`: Xcode 16 won't read `subviews` in its autoclosure.
+            func table(_ view: NSView) -> NSTableView? {
+                if let table = view as? NSTableView { return table }
+                for child in view.subviews {
+                    if let found = table(child) { return found }
+                }
+                return nil
+            }
             let content = try #require(window.contentView)
             let list = try #require(table(content))
             let row = try #require(list.rowView(atRow: 0, makeIfNecessary: true))
