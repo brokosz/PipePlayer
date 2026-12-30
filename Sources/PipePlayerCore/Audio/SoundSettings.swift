@@ -54,7 +54,7 @@ package final class SoundSettings: ObservableObject {
     /// who already had a saved choice, so clearing the menu sticks.
     package static let bundledSoundFontOfferedKey = "PipePlayer.bundledSoundFontOffered"
     /// The SoundFont that ships inside the app (CC0 Highland pipes samples).
-    package static let bundledSoundFontName = "FreesoundGHB"
+    package nonisolated static let bundledSoundFontName = "FreesoundGHB"
 
     @Published package var source: SoundSource {
         didSet {
@@ -71,6 +71,15 @@ package final class SoundSettings: ObservableObject {
         }
     }
     private var isFallingBack = false
+    /// The bundled SoundFont, where this app can play it from.
+    package let bundledSoundFontPath: String?
+    private let fallsBackToBundled: Bool
+    /// iOS has no General MIDI sounds of its own to fall back on.
+    #if os(iOS)
+    package nonisolated static let fallsBackToBundledByDefault = true
+    #else
+    package nonisolated static let fallsBackToBundledByDefault = false
+    #endif
     @Published package var droneLevel: Double { didSet { defaults.set(droneLevel, forKey: Self.droneLevelKey) } }
     @Published package var harmonyLevel: Double { didSet { defaults.set(harmonyLevel, forKey: Self.harmonyLevelKey) } }
     @Published package var volume: Double { didSet { defaults.set(volume, forKey: Self.volumeKey) } }
@@ -91,7 +100,9 @@ package final class SoundSettings: ObservableObject {
         installedPlugins: @escaping () -> [PluginID] = { AudioUnitCatalog.availableInstruments().map(PluginID.init) },
         fileExists: @escaping (String) -> Bool = { FileManager.default.fileExists(atPath: $0) },
         bundledSoundFont: () -> URL? = { Bundle.main.url(forResource: SoundSettings.bundledSoundFontName, withExtension: "sf2") },
-        installSoundFont: (URL) throws -> URL = SoundSettings.defaultInstall
+        installSoundFont: (URL) throws -> URL = SoundSettings.defaultInstall,
+        findMoved: (String) -> String? = SoundFontLibrary.findMoved,
+        fallsBackToBundled: Bool = SoundSettings.fallsBackToBundledByDefault
     ) {
         self.defaults = defaults
         self.installedPlugins = installedPlugins
@@ -101,11 +112,14 @@ package final class SoundSettings: ObservableObject {
         // chosen one so it survives the app being moved. nil in `swift run`
         // and tests, or if the copy fails -- then it's the built-in sound.
         let bundled = bundledSoundFont().flatMap { try? installSoundFont($0).path }
+        bundledSoundFontPath = bundled
+        self.fallsBackToBundled = fallsBackToBundled
 
+        func current(_ path: String) -> String { fileExists(path) ? path : findMoved(path) ?? path }
         var hadSavedChoice = true
         if let data = defaults.data(forKey: Self.sourceKey),
            let saved = try? JSONDecoder().decode(SoundSource.self, from: data) {
-            source = saved
+            if case .soundFont(let path) = saved { source = .soundFont(path: current(path)) } else { source = saved }
         } else if let legacy = defaults.string(forKey: Self.legacySoundFontKey) {
             source = .soundFont(path: legacy)
         } else if let bundled {
@@ -124,7 +138,7 @@ package final class SoundSettings: ObservableObject {
             lastPlugin = try? JSONDecoder().decode(PluginID.self, from: data)
         }
         if case .plugin(let id) = source { lastPlugin = id }
-        recentSoundFonts = (defaults.stringArray(forKey: Self.recentSoundFontsKey) ?? []).filter(fileExists)
+        recentSoundFonts = (defaults.stringArray(forKey: Self.recentSoundFontsKey) ?? []).map { current($0) }.filter(fileExists)
         if case .soundFont(let path) = source, fileExists(path) { rememberSoundFont(path) }
         // Someone who'd already chosen a sound before the app bundled one
         // gets it at the end of Recents, once, so they can find it.
@@ -184,10 +198,24 @@ package final class SoundSettings: ObservableObject {
         }
     }
 
+    /// Deletes an added SoundFont, going back to the bundled one if it was
+    /// playing.
+    package func removeSoundFont(at url: URL) throws {
+        try FileManager.default.removeItem(at: url)
+        if source == .soundFont(path: url.path) { source = fallback }
+        recentSoundFonts.removeAll { $0 == url.path }
+        defaults.set(recentSoundFonts, forKey: Self.recentSoundFontsKey)
+    }
+
+    private var fallback: SoundSource {
+        guard fallsBackToBundled, let bundledSoundFontPath else { return .builtIn }
+        return .soundFont(path: bundledSoundFontPath)
+    }
+
     private func fallBack() {
         isFallingBack = true
         defer { isFallingBack = false }
-        source = .builtIn
+        source = fallback
     }
 
     /// Shows why the chosen source isn't playing, e.g. a plugin that failed
@@ -197,14 +225,56 @@ package final class SoundSettings: ObservableObject {
     }
 }
 
-#if os(macOS)
-/// ~/Library/SoundFonts: where PipePlayer keeps its own copy of every
+/// ~/Library/SoundFonts on the Mac, the app's own folder on iOS: where PipePlayer keeps its own copy of every
 /// SoundFont opened, so the choice survives the original being moved,
 /// deleted or left on an unmounted drive.
 package enum SoundFontLibrary {
     package static var folder: URL {
-        FileManager.default.homeDirectoryForCurrentUser
+        #if os(macOS)
+        return FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("Library/SoundFonts", isDirectory: true)
+        #else
+        return URL.applicationSupportDirectory.appendingPathComponent("SoundFonts", isDirectory: true)
+        #endif
+    }
+
+    package struct NotASoundFont: LocalizedError {
+        package let name: String
+        package var errorDescription: String? { "“\(name)” isn't a SoundFont PipePlayer can play." }
+    }
+
+    /// The SoundFonts in `folder`, by name.
+    package static func all(in folder: URL = folder) -> [URL] {
+        ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [])
+            .filter { !$0.hasPrefix(".") && ($0 as NSString).pathExtension.lowercased() == "sf2" }
+            .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+            .map { folder.appendingPathComponent($0) }
+    }
+
+    /// `install`, for a file that turns out to be a SoundFont.
+    package static func add(_ url: URL, to folder: URL = folder) throws -> URL {
+        // One picked from Files or iCloud Drive is only lent.
+        let isScoped = url.startAccessingSecurityScopedResource()
+        defer { if isScoped { url.stopAccessingSecurityScopedResource() } }
+        guard !SoundFontPresetReader.presets(at: url).isEmpty else { throw NotASoundFont(name: url.lastPathComponent) }
+        return try install(url, into: folder)
+    }
+
+    /// Where a SoundFont saved as `path` is now. iOS gives an app new
+    /// folders with each update, so the saved one stops existing.
+    package static func find(_ path: String, in folder: URL, bundled: URL?) -> String? {
+        let name = (path as NSString).lastPathComponent
+        let added = folder.appendingPathComponent(name)
+        if FileManager.default.fileExists(atPath: added.path) { return added.path }
+        return bundled?.lastPathComponent == name ? bundled?.path : nil
+    }
+
+    package static func findMoved(_ path: String) -> String? {
+        #if os(macOS)
+        return nil // a missing one may be on a drive that's away
+        #else
+        return find(path, in: folder, bundled: Bundle.main.url(forResource: SoundSettings.bundledSoundFontName, withExtension: "sf2"))
+        #endif
     }
 
     /// Copies `url` into `folder` (created if needed) and returns the copy.
@@ -230,4 +300,3 @@ package enum SoundFontLibrary {
         return destination
     }
 }
-#endif

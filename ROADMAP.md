@@ -50,7 +50,8 @@ Before the App Store:
   own speaker, a call or unplugged headphones mid-tune, battery use.
 - **Signing.** Register the bundle ID and the iCloud container, and add a
   build to upload.
-- **Listing.** Screenshots, description, privacy label. Confirm the drone,
-  chanter and Ensemble palette sounds' licenses allow App Store
-  distribution.
-- **Later.** MIDI out, SoundFonts of your own and AUv3 instruments.
+- **Listing.** Screenshots, description, privacy label. Check that
+  Ensemble's terms allow the embellishment table, which was transcribed
+  from its palettes. (The bundled sounds are CC0.)
+- **Later.** MIDI out, AUv3 instruments, and added SoundFonts syncing
+  between devices.

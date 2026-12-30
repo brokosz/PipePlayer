@@ -94,7 +94,9 @@ App Store yet; for now you can build it yourself with Xcode (see
 - Your tunes live in the PipePlayer folder in iCloud Drive, or on the
   device if you'd rather. A set you change in one place changes in the other
 - Keeps playing with the screen locked, and stops for a phone call
-- On the Mac only: your own SoundFonts, plugin instruments and MIDI output
+- Add a SoundFont (`.sf2`) of your own under Sound. Added ones stay on that
+  device
+- On the Mac only: plugin instruments and MIDI output
 
 ## Privacy
 

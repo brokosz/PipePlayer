@@ -1,6 +1,7 @@
 #if os(iOS)
 import PipePlayerCore
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// A form in a sheet, with Done.
 struct SheetForm<Content: View>: View {
@@ -92,6 +93,10 @@ struct MetronomeOptions: View {
 struct SoundOptions: View {
     @ObservedObject private var settings = SoundSettings.shared
     @ObservedObject var engine: PlaybackEngine
+    @State private var added = SoundFontLibrary.all()
+    @State private var isChoosing = false
+    @State private var isAdding = false
+    @State private var problem: String?
 
     var body: some View {
         SheetForm(title: "Sound") {
@@ -103,7 +108,69 @@ struct SoundOptions: View {
                     ForEach(engine.customSoundFontPresets, id: \.program) { Text($0.name).tag($0.program) }
                 }
             }
+            Section {
+                if let path = settings.bundledSoundFontPath { row("Highland Bagpipe", path: path) }
+                ForEach(added, id: \.path) { url in
+                    row(url.deletingPathExtension().lastPathComponent, path: url.path)
+                        .swipeActions { Button("Delete", systemImage: "trash", role: .destructive) { remove(url) } }
+                }
+                Button { isChoosing = true } label: {
+                    HStack {
+                        Label("Add SoundFont…", systemImage: "plus")
+                        if isAdding { Spacer(); ProgressView() }
+                    }
+                }
+                .disabled(isAdding)
+            } header: {
+                Text("SoundFont")
+            } footer: {
+                Text(settings.problem ?? "Any .sf2 file. It's copied to this device, and every tune plays through it. Swipe one to delete it.")
+            }
         }
+        .fileImporter(isPresented: $isChoosing, allowedContentTypes: [UTType(filenameExtension: "sf2")].compactMap { $0 }) { result in
+            switch result {
+            case .success(let url): add(url)
+            case .failure(let error): problem = error.localizedDescription
+            }
+        }
+        .alert("PipePlayer", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {
+            Button("OK") {}
+        } message: {
+            Text(problem ?? "")
+        }
+    }
+
+    private func row(_ name: String, path: String) -> some View {
+        let isCurrent = settings.source == .soundFont(path: path)
+        return Button { if !isCurrent { settings.source = .soundFont(path: path) } } label: {
+            HStack {
+                Text(name).foregroundStyle(Color.primary)
+                Spacer()
+                if isCurrent { Image(systemName: "checkmark").foregroundStyle(.tint) }
+            }
+            .contentShape(Rectangle())
+        }
+        .accessibilityLabel(name)
+        .accessibilityAddTraits(isCurrent ? .isSelected : [])
+    }
+
+    /// Off the main thread: SoundFonts can be hundreds of megabytes.
+    private func add(_ url: URL) {
+        isAdding = true
+        Task {
+            let result = await Task.detached { Result { try SoundFontLibrary.add(url) } }.value
+            isAdding = false
+            added = SoundFontLibrary.all()
+            switch result {
+            case .success(let copy): settings.source = .soundFont(path: copy.path)
+            case .failure(let error): problem = error.localizedDescription
+            }
+        }
+    }
+
+    private func remove(_ url: URL) {
+        do { try settings.removeSoundFont(at: url) } catch { problem = error.localizedDescription }
+        added = SoundFontLibrary.all()
     }
 }
 
