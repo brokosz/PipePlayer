@@ -255,6 +255,7 @@ struct ContentView: View {
                             commit: { try appState.setTuneInfo(.type, to: $0) },
                             onError: { appState.errorMessage = $0 }
                         )
+                        meterLabel
                         Text("·").foregroundStyle(.tertiary).accessibilityHidden(true)
                         InlineEditableText(
                             name: "Composer",
@@ -264,7 +265,9 @@ struct ContentView: View {
                             commit: { try appState.setTuneInfo(.composer, to: $0) },
                             onError: { appState.errorMessage = $0 }
                         )
-                        meterLabel
+                        // Last, and the one to be cut off: a composer can run long.
+                        .lineLimit(1)
+                        .layoutPriority(-1)
                     }
                     .foregroundStyle(.secondary)
                 } else {
