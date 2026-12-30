@@ -141,17 +141,10 @@
 
 ### Task 6: iCloud in both Mac builds
 
-**Files:**
-- Modify: `iOS/MacApp/PipePlayer.entitlements`, `iOS/MacApp/Info.plist`, `Resources/PipePlayer.entitlements`, `package_app.sh`, `scripts/check_bundle.sh`, `scripts/check_mac_store_bundle.sh`, `.github/workflows/release.yml`
-
-- [ ] Ask Brad before making the Developer ID profile, and again before adding it as the `DEVELOPER_ID_PROFILE` secret.
-- [ ] Add the three iCloud entitlement keys from `iOS/App/PipePlayer.entitlements`, and `NSUbiquitousContainers`, to both apps.
-- [ ] `package_app.sh`: with `PIPEPLAYER_PROFILE` set, embed it as `Contents/embedded.provisionprofile` and sign with the iCloud entitlements. Without it, sign as now, so ad-hoc builds still launch.
-- [ ] `check_bundle.sh`: a Developer ID build must have the profile, the entitlements and the container name; test that it fails without each.
-- [ ] Prove it on this Mac: a Developer ID build reads and writes the folder, a store build does too, and 1.12.0 updates to the new build through Sparkle from a local feed. **If the GitHub build can't, stop and tell Brad.**
-- [ ] Commit.
-
-Runs as soon as Brad approves the profile, before Task 5 if possible: it's the one part that could change the design. Tasks 1 to 4 don't depend on it.
+Done in its own session, on its own branch: the entitlements, the Developer ID
+profile and secret, the bundle checks, and proof that both builds reach the
+folder and that Sparkle still updates. Merge that branch before Task 7. If it
+finds the GitHub build can't use the folder, stop and rethink Task 5.
 
 ### Task 7: Docs and the whole thing
 
