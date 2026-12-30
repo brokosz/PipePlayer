@@ -263,7 +263,15 @@ package final class PlaybackEngine: ObservableObject, @unchecked Sendable {
     /// From Settings' drone level.
     private var droneVelocity: UInt8 = UInt8(Double(MIDIEventBuilder.defaultVelocity) * 0.7)
 
-    private let engine = AVAudioEngine()
+    let engine = AVAudioEngine() // not private: tests listen to it
+    /// iOS: audio runs only while something plays, so opening the app
+    /// doesn't cut off other apps' sound or drain the battery. The Mac's
+    /// runs all the time, ready for the first note.
+    private let startsAudioOnPlay: Bool
+    /// Called before audio starts on Play; throws when it can't (in a call).
+    package var willStartAudio: (() throws -> Void)?
+    /// Told why Play did nothing.
+    package var onAudioProblem: ((String) -> Void)?
     private let sampler: AVAudioUnitSampler
     private var hostedInstrument: AVAudioUnitMIDIInstrument?
     /// The instrument goes through its own mixer, so the volume slider turns
@@ -346,9 +354,11 @@ package final class PlaybackEngine: ObservableObject, @unchecked Sendable {
     package init(
         settings: SoundSettings = .shared,
         metronome: MetronomeSettings = .shared,
-        sampler: AVAudioUnitSampler = AVAudioUnitSampler()
+        sampler: AVAudioUnitSampler = AVAudioUnitSampler(),
+        startsAudioOnPlay: Bool = PlaybackEngine.startsAudioOnPlayByDefault
     ) {
         self.settings = settings
+        self.startsAudioOnPlay = startsAudioOnPlay
         self.sampler = sampler
         engine.attach(sampler)
         engine.attach(instrumentMixer)
@@ -356,7 +366,9 @@ package final class PlaybackEngine: ObservableObject, @unchecked Sendable {
         engine.connect(sampler, to: instrumentMixer, format: nil)
         clickPlayer = ClickPlayer(engine: engine)
         do {
-            try engine.start()
+            // Prepared, the sampler keeps the SoundFont loaded below when
+            // the engine does start.
+            if startsAudioOnPlay { engine.prepare() } else { try engine.start() }
         } catch {
             print("PipePlayer: audio engine failed to start (\(error)). Local audio will be silent; MIDI-out still works.")
         }
@@ -395,6 +407,40 @@ package final class PlaybackEngine: ObservableObject, @unchecked Sendable {
             self.harmonyLevel = level
             self.rebuildEvents(preservingPosition: true)
         }.store(in: &settingsObservations)
+    }
+
+    #if os(iOS)
+    package static let startsAudioOnPlayByDefault = true
+    #else
+    package static let startsAudioOnPlayByDefault = false
+    #endif
+
+    package var isAudioRunning: Bool { engine.isRunning }
+
+    /// False when audio can't start now. Always true on the Mac, where it
+    /// started with the tab.
+    private func startAudioIfNeeded() -> Bool {
+        guard startsAudioOnPlay else { return true }
+        do {
+            try willStartAudio?()
+            if !engine.isRunning { try engine.start() }
+            return true
+        } catch {
+            onAudioProblem?("Couldn't start the sound. Another app, or a call, may be using it.")
+            return false
+        }
+    }
+
+    /// Lets the last notes ring out, then stops the audio unless something
+    /// is playing again.
+    private func stopAudioOnceQuiet() {
+        guard startsAudioOnPlay else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+            guard let self, self.state != .playing, !self.isExporting, self.engine.isRunning else { return }
+            self.clickPlayer.suspend()
+            self.engine.pause()
+            self.clickPlayer.resume()
+        }
     }
 
     private var isRestoringInstrument = false
@@ -834,7 +880,7 @@ package final class PlaybackEngine: ObservableObject, @unchecked Sendable {
 
     package func play() {
         // Not `events`: with every voice muted there's still the metronome.
-        guard duration > 0 else { return }
+        guard duration > 0, startAudioIfNeeded() else { return }
         if let range = loopRange, !range.contains(currentTime) {
             currentTime = range.lowerBound
         }
@@ -855,6 +901,7 @@ package final class PlaybackEngine: ObservableObject, @unchecked Sendable {
         state = .paused
         if isDroneEnabled { stopDrone() }
         silenceAllNotes()
+        stopAudioOnceQuiet()
     }
 
     package func stop() {
@@ -865,6 +912,7 @@ package final class PlaybackEngine: ObservableObject, @unchecked Sendable {
         currentTime = 0
         if isDroneEnabled { stopDrone() }
         silenceAllNotes()
+        stopAudioOnceQuiet()
     }
 
     package func seek(to time: TimeInterval) {
@@ -1037,6 +1085,7 @@ package final class PlaybackEngine: ObservableObject, @unchecked Sendable {
             self.state = .stopped
             self.currentTime = 0
             if self.isDroneEnabled { self.stopDrone() }
+            self.stopAudioOnceQuiet()
         }
     }
 
