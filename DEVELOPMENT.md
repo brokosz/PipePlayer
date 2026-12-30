@@ -128,17 +128,32 @@ since plugins from other developers bring their editor views into the app.
 (The plugins themselves load out of process, so one that crashes can't take
 PipePlayer with it.)
 
+The iCloud library needs a provisioning profile, embedded in the app:
+`PIPEPLAYER_PROFILE` names a Developer ID one for `com.brokosz.pipeplayer`.
+Without it `package_app.sh` leaves the iCloud entitlements out, because macOS
+won't launch an app that claims them with no profile; the library isn't
+available in that build. `scripts/check_bundle.sh` fails a Developer ID build
+without the profile, the entitlements or the container's name.
+
 The release workflow needs these secrets:
 
 | Secret | What |
 |---|---|
 | `DEVELOPER_ID_P12` | base64 of the Developer ID Application `.p12` (cert + private key) |
 | `DEVELOPER_ID_P12_PASSWORD` | its export password |
+| `DEVELOPER_ID_PROFILE` | base64 of the Developer ID `.provisionprofile` |
 | `NOTARY_KEY_P8` | App Store Connect API key `.p8`, raw or base64 |
 | `NOTARY_KEY_ID` | that key's ID |
 | `NOTARY_ISSUER_ID` | the team's issuer ID |
 
-A Developer ID cert lasts five years; renew it before it expires.
+The Developer ID cert expires on 2027-12-28; renew it before then. A profile
+lasts 18 years, but only works with the cert it was made for: a new cert needs
+a new profile, and the secrets change together. An app whose profile has
+expired won't launch.
+
+The Mac App Store build's profile is Xcode's to manage. On a Mac that doesn't
+have it yet, archive once in Xcode, or add `-allowProvisioningUpdates` to the
+`xcodebuild` in `scripts/mac_app_store.sh`.
 
 ## Format notes
 
