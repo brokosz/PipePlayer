@@ -19,6 +19,8 @@ otool -l "$EXE" | grep -q '@executable_path/../Frameworks' || fail "executable h
 if [ -n "$EXPECTED_VERSION" ]; then
   [ "$(plist CFBundleVersion)" = "$EXPECTED_VERSION" ] || fail "CFBundleVersion is '$(plist CFBundleVersion)', want $EXPECTED_VERSION"
 fi
+[ "$(plist NSAccentColorName)" = "AccentColor" ] || fail "NSAccentColorName is '$(plist NSAccentColorName)', want AccentColor"
+xcrun assetutil --info "${APP}/Contents/Resources/Assets.car" 2>/dev/null | grep -q '"AccentColor"' || fail "no AccentColor in Assets.car"
 codesign --verify --deep --strict "$APP" 2>&1 || fail "code signature doesn't verify"
 
 echo "bundle checks passed"
