@@ -83,9 +83,12 @@ struct ContentView: View {
         }
         .padding()
         .frame(minWidth: 480, minHeight: 460, maxHeight: .infinity, alignment: .top)
-        .navigationTitle(windowTitle)
+        .navigationTitle(displayTitle)
         .background(dropHighlightOverlay)
-        .background(WindowAccessor { appState.window = $0 })
+        .background(
+            WindowAccessor { appState.window = $0 }
+                .onReceive(engine.$state) { PlayingTabMark.show($0 == .playing, in: appState.window) }
+        )
         .background(GeometryReader { geo in
             Color.clear
                 .onAppear { windowSize = geo.size }
@@ -169,11 +172,6 @@ struct ContentView: View {
         }
     }
 
-    // A native window/tab title is plain text — no way to place an actual
-    // SF Symbol glyph in it — so a currently-playing tab is marked with a
-    // speaker emoji prefix instead, the closest plain-text equivalent to
-    // "speaker.wave.2". Only shown while actually playing (not paused or
-    // stopped), so it reads as "this is the tab making sound right now."
     private var displayTitle: String {
         appState.setList?.name ?? appState.tune?.title ?? "PipePlayer"
     }
@@ -183,11 +181,6 @@ struct ContentView: View {
         guard appState.isSet, !engine.segments.isEmpty,
               appState.segmentTitles.indices.contains(engine.currentSegmentIndex) else { return nil }
         return appState.segmentTitles[engine.currentSegmentIndex]
-    }
-
-    private var windowTitle: String {
-        let title = displayTitle
-        return engine.state == .playing ? "🔊 \(title)" : title
     }
 
     /// The time signature at the playhead, after what's already on the line.
