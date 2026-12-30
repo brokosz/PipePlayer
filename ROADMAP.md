@@ -31,14 +31,15 @@ build. Before TestFlight:
   as a platform in App Store Connect, if it isn't there yet.
 - **Switching over.** It shares the GitHub build's bundle ID. Not known yet:
   whether installing it replaces the GitHub copy in `/Applications`.
-- **Plugins with no output.** Pigments loads out of process with no error and
-  no outputs, and PipePlayer crashes connecting it, then again at every
-  launch. The GitHub build does the same. Turn it down with a message.
 
 Before the App Store:
 
 - **Listing.** Screenshots, description, privacy label (no data collected),
   pricing, review. FreesoundGHB, the one SoundFont it ships, is CC0.
+
+Not blocking: a plugin that loads with no outputs crashes PipePlayer when
+picked, in the GitHub build too. Seen with Pigments, on a Mac whose plugin
+drive wasn't connected.
 
 ## iPhone and iPad
 
