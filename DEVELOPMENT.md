@@ -65,7 +65,8 @@ scripts/mac_app_store.sh            # archive and check, nothing leaves the Mac
 scripts/mac_app_store.sh --upload   # and send it to App Store Connect
 ```
 
-Every upload of a version needs a new build number (`PIPEPLAYER_BUILD=4`).
+Its version follows the GitHub release: set both numbers in the project, and
+give every upload a new build number.
 `scripts/check_mac_store_bundle.sh` fails an app that has any Sparkle in it
 or isn't sandboxed.
 
