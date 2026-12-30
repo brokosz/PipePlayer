@@ -1,4 +1,5 @@
 import SwiftUI
+import PipePlayerCore
 
 /// Liquid Glass on macOS 26 and later; the controls' earlier look before.
 ///

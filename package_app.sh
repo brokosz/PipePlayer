@@ -56,6 +56,13 @@ if [ -f "Resources/AppIcon.icns" ]; then
     cp "Resources/AppIcon.icns" "${DIST_APP}/Contents/Resources/AppIcon.icns"
 fi
 
+# The green the iPhone and iPad app uses, as the app's accent color. Someone
+# who picked their own accent in System Settings keeps theirs. (In dark mode
+# it's deeper than on iOS: the Mac puts white text on it.)
+xcrun actool Resources/Assets.xcassets --compile "${DIST_APP}/Contents/Resources" \
+    --platform macosx --minimum-deployment-target 13.0 --accent-color AccentColor \
+    --output-partial-info-plist "${BUILD_ROOT}/accent.plist" > /dev/null
+
 # Bundled soundfonts. FreesoundGHB.sf2 (CC0, the default sound) is in git;
 # others (PipeDrones.sf2 etc. from non-redistributable samples) live only on
 # disk (see .gitignore). Copies every .sf2 found so adding another later
@@ -98,6 +105,8 @@ cat > "${DIST_APP}/Contents/Info.plist" << PLIST
     <string>????</string>
     <key>CFBundleIconFile</key>
     <string>AppIcon</string>
+    <key>NSAccentColorName</key>
+    <string>AccentColor</string>
     <key>LSMinimumSystemVersion</key>
     <string>13.0</string>
     <key>NSHighResolutionCapable</key>

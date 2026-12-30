@@ -25,3 +25,20 @@ jobs:
       # never locally). Serial runs pass. Remove once the cause is found.
       - name: Test
         run: swift test --no-parallel
+
+      # Its own scheme and SDK, which `swift build` doesn't touch.
+      - name: Build the iPhone and iPad app
+        run: |
+          xcodebuild -project iOS/PipePlayer.xcodeproj -scheme "PipePlayer iOS" \
+            -destination "generic/platform=iOS Simulator" -derivedDataPath .build/ios \
+            CODE_SIGNING_ALLOWED=NO build
+          scripts/check_ios_bundle.sh .build/ios/Build/Products/Debug-iphonesimulator/PipePlayer.app
+
+      # The sandboxed Mac app for the App Store. UNSIGNED: CI has no signing
+      # identity, so the check skips the signature and entitlements.
+      - name: Build the Mac App Store app
+        run: |
+          xcodebuild -project iOS/PipePlayer.xcodeproj -scheme "PipePlayer Mac" \
+            -destination "generic/platform=macOS" -derivedDataPath .build/mac-store \
+            CODE_SIGNING_ALLOWED=NO build
+          UNSIGNED=1 scripts/check_mac_store_bundle.sh .build/mac-store/Build/Products/Debug/PipePlayer.app

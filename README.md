@@ -83,6 +83,21 @@ Open a tune (**File → Open…** or drag it onto the window) and press play.
   added harmonies
 - The export button (⬆) saves what you're hearing as an audio file
 
+## iPhone and iPad
+
+There's an iPhone and iPad app too, iPhone Duo included. It isn't in the
+App Store yet; for now you can build it yourself with Xcode (see
+[DEVELOPMENT.md](DEVELOPMENT.md#the-iphone-and-ipad-app)).
+
+- Plays the same tunes and sets, with the same sound, part loops, tempo,
+  drone, metronome, harmonies and export
+- Your tunes live in the PipePlayer folder in iCloud Drive, or on the
+  device if you'd rather. A set you change in one place changes in the other
+- Keeps playing with the screen locked, and stops for a phone call
+- Add a SoundFont (`.sf2`) of your own under Sound. Added ones stay on that
+  device
+- On the Mac only: plugin instruments and MIDI output
+
 ## Privacy
 
 PipePlayer collects nothing. No account, no analytics. Its only network

@@ -1,5 +1,6 @@
 import Testing
 @testable import PipePlayer
+@testable import PipePlayerCore
 
 /// Session tunes go below low G and above high A. Those notes play in the
 /// chanter's octave; dropping them would lose their time too.

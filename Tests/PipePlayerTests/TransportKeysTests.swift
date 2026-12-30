@@ -2,6 +2,7 @@ import Testing
 import AppKit
 import SwiftUI
 @testable import PipePlayer
+@testable import PipePlayerCore
 
 /// Space plays and pauses; the left and right arrows move between parts.
 @MainActor

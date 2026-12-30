@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import PipePlayerCore
 
 /// A segmented playback-progress view: one segment per part as the file
 /// writes it, sized by that part's written length (both endings included)
@@ -11,6 +12,7 @@ import SwiftUI
 /// own arithmetic, counted every measure on every pass (endings included),
 /// and drifted further from the audio after each part with endings.
 struct PartProgressView: View {
+    @Environment(\.colorScheme) private var colorScheme
     /// Every part in play order, timed as heard (`PlaybackEngine.partTimeline`).
     let timeline: [PlayOrder.PartTiming]
     let currentTime: TimeInterval
@@ -103,6 +105,10 @@ struct PartProgressView: View {
         .frame(height: 16)
     }
 
+    /// Small text on the accent color. Dark mode's accent is too light for
+    /// white (3.4:1 on the app's green).
+    private var onAccent: Color { colorScheme == .dark ? .black : .white }
+
     private func segment(for part: PlayOrder.PartTiming, at position: Int, width: CGFloat) -> some View {
         let isActive = currentTime >= part.start && currentTime < part.end
         // A repeated part fills, resets, and fills again — once per pass —
@@ -132,8 +138,8 @@ struct PartProgressView: View {
                         .fill(isActive ? Color.accentColor : Color.secondary.opacity(0.45))
                         .frame(width: inner.size.width * progress)
                 }
-                // White only once the fill has reached the label — before that
-                // it sits on the empty track, where white all but disappears.
+                // `onAccent` only once the fill has reached the label — before
+                // that it sits on the empty track.
                 HStack(spacing: 3) {
                     Text("\(part.partIndex + 1)")
                     if showsLoopIcon {
@@ -141,7 +147,7 @@ struct PartProgressView: View {
                     }
                 }
                 .font(.caption2.bold())
-                .foregroundStyle(isActive && progress * width > (showsLoopIcon ? 36 : 24) ? Color.white : isActive ? Color.accentColor : Color.secondary)
+                .foregroundStyle(isActive && progress * width > (showsLoopIcon ? 36 : 24) ? onAccent : isActive ? Color.primary : Color.secondary)
                 .padding(.leading, 6)
                 if isLooped {
                     RoundedRectangle(cornerRadius: 5)

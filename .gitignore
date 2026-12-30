@@ -2,6 +2,8 @@
 .swiftpm/
 DerivedData/
 *.xcodeproj
+!iOS/PipePlayer.xcodeproj
+xcuserdata/
 .DS_Store
 dist/
 .vscode/

@@ -1,4 +1,5 @@
 import SwiftUI
+import PipePlayerCore
 
 /// A set's tunes, in play order — shown only in a tab holding a set.
 /// Selecting a row jumps to that tune; rows drag to reorder; + adds tunes;
@@ -80,6 +81,10 @@ struct SetListView: View {
                 .help("Remove the selected tune")
                 .accessibilityLabel("Remove Tune")
                 Spacer()
+                if !appState.blockedFiles.isEmpty {
+                    Button("Allow Access…") { appState.allowAccess() }
+                        .help("Choose the folder these tunes are in, so PipePlayer can open them")
+                }
             }
             .glassButton(otherwise: .borderless)
             .padding(.top, 4)

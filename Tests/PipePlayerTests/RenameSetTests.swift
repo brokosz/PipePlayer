@@ -1,6 +1,7 @@
 import Testing
 import Foundation
 @testable import PipePlayer
+@testable import PipePlayerCore
 
 @MainActor
 struct RenameSetTests {
@@ -32,6 +33,19 @@ struct RenameSetTests {
         #expect(onDisk.url(for: onDisk.entries[0], relativeTo: renamed)?.lastPathComponent == "Reel.bww")
         #expect(state.recents.urls.first?.lastPathComponent == "2027 MSR.pipeset")
         #expect(state.recents.urls.count == 1)
+    }
+
+    /// The window looks the renamed file up again through its bookmark; a
+    /// miss there opens the set in a second tab.
+    @Test func theTabIsStillFoundByItsRenamedFile() throws {
+        let (state, _) = try savedSet()
+        try state.renameSet(to: "2027 MSR")
+        let current = try #require(state.currentURL)
+        var isStale = false
+        let resolved = try URL(resolvingBookmarkData: current.bookmarkData(), bookmarkDataIsStale: &isStale)
+        #expect(resolved.lastPathComponent == "2027 MSR.pipeset")
+        #expect(resolved.isSameFile(as: current))
+        #expect(OpenTabs.shared.tab(showing: resolved) === state)
     }
 
     @Test func renamesAgain() throws {

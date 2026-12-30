@@ -1,6 +1,7 @@
 import Testing
 import Foundation
 @testable import PipePlayer
+@testable import PipePlayerCore
 
 struct UngracedRepeatTieTests {
     private func note(_ pitch: Pitch, _ emb: String? = nil, rest: Bool = false) -> NoteEvent {

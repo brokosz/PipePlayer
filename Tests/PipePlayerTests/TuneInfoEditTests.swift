@@ -1,6 +1,7 @@
 import Testing
 import Foundation
 @testable import PipePlayer
+@testable import PipePlayerCore
 
 /// Editing a single tune's title, type and composer from the header.
 @MainActor

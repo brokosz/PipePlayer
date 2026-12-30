@@ -1,4 +1,5 @@
 import AppKit
+import PipePlayerCore
 
 /// Hosts a third-party Audio Unit instrument's own view controller (e.g.
 /// Kontakt's or MainStage's patch browser) in a dedicated window — these are

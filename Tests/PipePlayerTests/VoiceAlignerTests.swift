@@ -1,5 +1,6 @@
 import Testing
 @testable import PipePlayer
+@testable import PipePlayerCore
 
 struct VoiceAlignerTests {
 

@@ -1,6 +1,7 @@
 import Testing
 import Foundation
 @testable import PipePlayer
+@testable import PipePlayerCore
 
 struct SetPackageTests {
     static func tmp() throws -> URL {

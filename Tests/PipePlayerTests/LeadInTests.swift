@@ -2,6 +2,7 @@ import Testing
 import Foundation
 import AVFoundation
 @testable import PipePlayer
+@testable import PipePlayerCore
 
 @MainActor
 struct LeadInTests {

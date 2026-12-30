@@ -1,6 +1,7 @@
 import AVFoundation
 import SwiftUI
 import UniformTypeIdentifiers
+import PipePlayerCore
 
 /// Whether macOS reopens PipePlayer's tabs at launch. Backed by the app's
 /// own `NSQuitAlwaysKeepsWindows`, which overrides the system-wide
@@ -21,7 +22,7 @@ struct ReopenTabs {
 
 /// PipePlayer → Settings… (⌘,)
 struct SettingsView: View {
-    @ObservedObject var updater: Updater
+    let updater: UpdateControls?
 
     var body: some View {
         TabView {
@@ -149,32 +150,32 @@ private struct SoundSettingsTab: View {
         panel.allowedContentTypes = ["sf2", "dls"].compactMap { UTType(filenameExtension: $0) }
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
-        panel.directoryURL = SoundFontLibrary.folder
+        // The user's own, where SoundFonts already are: in the sandbox,
+        // `SoundFontLibrary.folder` is the app's.
+        panel.directoryURL = FilePermissions.realHome.appendingPathComponent("Library/SoundFonts", isDirectory: true)
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do {
             settings.source = .soundFont(path: try SoundFontLibrary.install(url).path)
         } catch {
-            settings.reportProblem("Couldn't copy “\(url.lastPathComponent)” to ~/Library/SoundFonts: \(error.localizedDescription)")
+            settings.reportProblem("Couldn't copy “\(url.lastPathComponent)”: \(error.localizedDescription)")
         }
     }
 }
 
 private struct GeneralSettingsTab: View {
-    @ObservedObject var updater: Updater
+    let updater: UpdateControls?
     @State private var reopenTabs = ReopenTabs().isEnabled
 
     var body: some View {
         Form {
             Toggle("Reopen tabs at launch", isOn: $reopenTabs)
                 .onChange(of: reopenTabs) { ReopenTabs().isEnabled = $0 }
-            Toggle("Check for updates automatically", isOn: Binding(
-                get: { updater.automaticallyChecksForUpdates },
-                set: { updater.automaticallyChecksForUpdates = $0 }
-            ))
-            .disabled(!updater.canCheckForUpdates && !updater.automaticallyChecksForUpdates)
-            Divider()
-            LabeledContent("Enjoying PipePlayer?") {
-                Link("Buy me a coffee on Ko-fi", destination: Links.kofi)
+            if let updater { AutomaticUpdatesToggle(updater: updater) }
+            if PipePlayerApp.showsTipLink {
+                Divider()
+                LabeledContent("Enjoying PipePlayer?") {
+                    Link("Buy me a coffee on Ko-fi", destination: Links.kofi)
+                }
             }
         }
         .padding(20)

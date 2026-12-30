@@ -22,44 +22,31 @@ Things planned but not started.
 
 ## Mac App Store
 
-A second distribution channel alongside the notarized GitHub build.
+Uploaded for TestFlight since 2026-12-30 (see
+[DEVELOPMENT.md](DEVELOPMENT.md#the-mac-app-store-app)). Sandboxed, no
+Sparkle, built from the same code as the GitHub build. Still to check:
 
-- **Sandbox.** Required. The bookmarks for recent tunes and set lists
-  (`RecentTunes`, `SetList`) need `.withSecurityScope` and
-  start/stop-accessing calls, or files stop opening after relaunch. A set
-  list's tunes may need access granted through the open panel.
-- **Plugins.** A sandboxed host can't load other developers' AUv2 plugins
-  in-process. Load out-of-process (`.loadOutOfProcess`), and check how
-  plugin editor windows behave that way.
-- **No Sparkle.** The App Store handles updates. Build Sparkle out of the
-  App Store variant, along with the Check for Updates menu and the
-  update-check setting.
-- **Signing.** Apple Distribution cert, Mac App Store provisioning profile,
-  sandbox entitlements, and a workflow step that uploads to App Store
-  Connect (`xcrun altool --upload-app`, using the existing API key).
+- **Switching over.** It shares the GitHub build's bundle ID. Not known yet:
+  whether installing it replaces the GitHub copy in `/Applications`.
+
+Before the App Store:
+
 - **Listing.** Screenshots, description, privacy label (no data collected),
-  pricing, review. Confirm the bundled SoundFonts' licenses allow App Store
-  distribution.
+  pricing, review. FreesoundGHB, the one SoundFont it ships, is CC0.
+
+Not blocking: a plugin that loads with no outputs crashes PipePlayer when
+picked, in the GitHub build too. Seen with Pigments, on a Mac whose plugin
+drive wasn't connected.
 
 ## iPhone and iPad
 
-PipePlayer on iOS and iPadOS, ideally a universal purchase with the Mac app.
+Built, not released (see [DEVELOPMENT.md](DEVELOPMENT.md#the-iphone-and-ipad-app)).
+Before the App Store:
 
-- **Shared core.** The parsers, music model, MIDI event building and
-  playback scheduling have no AppKit and should move into a shared target
-  as they are.
-- **AppKit to replace.** `NSOpenPanel`/`NSSavePanel` (document picker and
-  file exporter), `PluginWindowController` (an AUv3 view controller in a
-  sheet), the Settings window, the `.radioGroup` picker, and the AppKit
-  bits in `AppState`, `TuneOpener`, `ContentView`, `TransportControlsView`
-  and `PlaybackEngine`.
-- **Audio.** `AVAudioEngine` and `AVAudioUnitSampler` work as-is. Add an
-  audio session, background playback, and Now Playing / lock-screen
-  controls. Plugins are AUv3 only.
-- **Files.** Open tunes from Files, AirDrop and other apps (document types
-  and "Open in"). Same security-scoped bookmark work as the sandboxed Mac
-  build.
-- **Layout.** Tabs, the set list sidebar and transport controls need a
-  compact iPhone layout. iPad can stay close to the Mac layout.
-- **MIDI out.** CoreMIDI works on iOS (network, Bluetooth, USB), so MIDI
-  output can stay.
+- **On real devices.** iCloud Drive syncing with a Mac, sound on a phone's
+  own speaker, a call or unplugged headphones mid-tune, battery use.
+- **Signing.** Register the bundle ID and the iCloud container, and add a
+  build to upload.
+- **Listing.** Screenshots, description, privacy label.
+- **Later.** MIDI out, AUv3 instruments, and added SoundFonts syncing
+  between devices.
