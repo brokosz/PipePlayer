@@ -20,21 +20,27 @@ enum MXLArchiveReaderError: Error, LocalizedError {
 /// Extracts the actual MusicXML score `Data` out of a compressed `.mxl`
 /// archive. `.mxl` is a plain ZIP container: `META-INF/container.xml` names
 /// the path of the real score file inside via a `<rootfile full-path="...">`
-/// attribute. Shells out to the system's `unzip` (present on every Mac)
-/// rather than pulling in a third-party ZIP library — this project has no
-/// external dependencies and a single-purpose "read one named entry from a
-/// zip" doesn't need one either.
+/// attribute.
 enum MXLArchiveReader {
 
     static func extractScoreXML(fromArchiveAt url: URL) throws -> Data {
-        let containerData = try runUnzip(archivePath: url.path, entryPath: "META-INF/container.xml")
-        guard let containerXML = String(data: containerData, encoding: .utf8), !containerXML.isEmpty else {
+        do {
+            let archive = try ZipArchive(data: Data(contentsOf: url))
+            return try archive.contents(of: scorePath(in: archive))
+        } catch let error as ZipArchive.ZipError {
+            throw MXLArchiveReaderError.unzipFailed(error.localizedDescription)
+        }
+    }
+
+    /// Where the score is in the archive, as its container.xml says.
+    static func scorePath(in archive: ZipArchive) throws -> String {
+        let container = "META-INF/container.xml"
+        guard archive.entries.contains(where: { $0.path == container }),
+              let xml = String(data: try archive.contents(of: container), encoding: .utf8), !xml.isEmpty else {
             throw MXLArchiveReaderError.missingContainer
         }
-        guard let rootFilePath = firstRootFilePath(in: containerXML) else {
-            throw MXLArchiveReaderError.malformedContainer
-        }
-        return try runUnzip(archivePath: url.path, entryPath: rootFilePath)
+        guard let path = firstRootFilePath(in: xml) else { throw MXLArchiveReaderError.malformedContainer }
+        return path
     }
 
     /// Pulls the first `<rootfile full-path="...">` attribute out of
@@ -47,32 +53,5 @@ enum MXLArchiveReader {
         let afterAttr = afterTag[attrRange.upperBound...]
         guard let closingQuote = afterAttr.firstIndex(of: "\"") else { return nil }
         return String(afterAttr[afterAttr.startIndex..<closingQuote])
-    }
-
-    private static func runUnzip(archivePath: String, entryPath: String) throws -> Data {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/unzip")
-        process.arguments = ["-p", archivePath, entryPath]
-
-        let stdout = Pipe()
-        let stderr = Pipe()
-        process.standardOutput = stdout
-        process.standardError = stderr
-
-        do {
-            try process.run()
-        } catch {
-            throw MXLArchiveReaderError.unzipFailed(error.localizedDescription)
-        }
-
-        let outputData = stdout.fileHandleForReading.readDataToEndOfFile()
-        let errorData = stderr.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
-
-        guard process.terminationStatus == 0 else {
-            let message = String(data: errorData, encoding: .utf8) ?? "unzip exited with status \(process.terminationStatus)"
-            throw MXLArchiveReaderError.unzipFailed(message.trimmingCharacters(in: .whitespacesAndNewlines))
-        }
-        return outputData
     }
 }

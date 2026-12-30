@@ -35,7 +35,7 @@ enum SetPackage {
         let folder = staging.appendingPathComponent(packURL.deletingPathExtension().lastPathComponent)
         let missing = try set.package(into: folder, relativeTo: setURL)
         let zipped = staging.appendingPathComponent("out.zip")
-        try ditto(["-c", "-k", "--sequesterRsrc", "--keepParent", folder.path, zipped.path], name: packURL.lastPathComponent)
+        try zip(folder, to: zipped, name: packURL.lastPathComponent)
         try? fm.removeItem(at: packURL)
         try fm.moveItem(at: zipped, to: packURL)
         return missing
@@ -49,7 +49,7 @@ enum SetPackage {
         let top = cacheRoot.appendingPathComponent(UUID().uuidString)
         try fm.createDirectory(at: top, withIntermediateDirectories: true)
         do {
-            try ditto(["-x", "-k", packURL.path, top.path], name: packURL.lastPathComponent)
+            try unzip(packURL, into: top)
             // Made by PipePlayer, the zip holds one folder; a pack zipped by
             // hand may hold the files loose.
             let items = try fm.contentsOfDirectory(at: top, includingPropertiesForKeys: [.isDirectoryKey])
@@ -79,7 +79,7 @@ enum SetPackage {
             let missing = try set.package(into: folder, relativeTo: setURL)
             guard missing.isEmpty else { throw PackageError.missingTunes(missing) }
             let zipped = top.appendingPathComponent("pack.zip")
-            try ditto(["-c", "-k", "--sequesterRsrc", "--keepParent", folder.path, zipped.path], name: packURL.lastPathComponent)
+            try zip(folder, to: zipped, name: packURL.lastPathComponent)
             if fm.fileExists(atPath: packURL.path) {
                 _ = try fm.replaceItemAt(packURL, withItemAt: zipped)
             } else {
@@ -120,13 +120,19 @@ enum SetPackage {
             .first
     }
 
-    private static func ditto(_ arguments: [String], name: String) throws {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
-        process.arguments = arguments
-        process.standardError = FileHandle.nullDevice
-        try process.run()
-        process.waitUntilExit()
-        guard process.terminationStatus == 0 else { throw PackageError.zipFailed(name) }
+    private static func zip(_ folder: URL, to url: URL, name: String) throws {
+        do {
+            try ZipArchive.archive(folder: folder).write(to: url)
+        } catch is ZipArchive.ZipError {
+            throw PackageError.zipFailed(name)
+        }
+    }
+
+    private static func unzip(_ url: URL, into folder: URL) throws {
+        do {
+            try ZipArchive(data: Data(contentsOf: url)).extractAll(to: folder)
+        } catch is ZipArchive.ZipError {
+            throw PackageError.zipFailed(url.lastPathComponent)
+        }
     }
 }

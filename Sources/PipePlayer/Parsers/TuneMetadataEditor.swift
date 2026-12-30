@@ -258,10 +258,16 @@ enum TuneMetadataEditor {
 
     // MARK: - Files
 
-    /// Reads the file as the loader does (UTF-8, else Latin-1), edits it,
-    /// and writes it back in the same encoding, atomically.
     private static func rewriteText(at url: URL, _ change: (String) throws -> String) throws {
         let data = try Data(contentsOf: url)
+        let changed = try rewrite(data, change)
+        guard changed != data else { return }
+        try changed.write(to: url, options: .atomic)
+    }
+
+    /// Reads text as the loader does (UTF-8, else Latin-1), edits it, and
+    /// returns it in the same encoding.
+    private static func rewrite(_ data: Data, _ change: (String) throws -> String) throws -> Data {
         let encoding: String.Encoding
         let text: String
         if let utf8 = String(data: data, encoding: .utf8) {
@@ -272,40 +278,32 @@ enum TuneMetadataEditor {
             throw EditError.unreadable
         }
         let changed = try change(text)
-        guard changed != text else { return }
+        guard changed != text else { return data }
         guard let out = changed.data(using: encoding) else { throw EditError.badCharacters }
-        try out.write(to: url, options: .atomic)
+        return out
     }
 
     /// Edits the score inside an `.mxl` and updates just that entry, on a
     /// copy that then replaces the original.
     private static func rewriteMXL(at url: URL, _ change: (String) -> String) throws {
+        let changed: Data
+        do {
+            let archive = try ZipArchive(data: Data(contentsOf: url))
+            let path = try MXLArchiveReader.scorePath(in: archive)
+            let score = try archive.contents(of: path)
+            let edited = try rewrite(score, change)
+            guard edited != score else { return }
+            changed = try archive.replacing(path, with: edited)
+        } catch is ZipArchive.ZipError {
+            throw EditError.zipFailed
+        } catch is MXLArchiveReaderError {
+            throw EditError.unreadable
+        }
         let fm = FileManager.default
-        let work = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        defer { try? fm.removeItem(at: work) }
-        let unpacked = work.appendingPathComponent("unpacked")
-        try fm.createDirectory(at: unpacked, withIntermediateDirectories: true)
-        try run("/usr/bin/ditto", ["-x", "-k", url.path, unpacked.path])
-        guard let container = try? String(contentsOf: unpacked.appendingPathComponent("META-INF/container.xml"), encoding: .utf8),
-              let root = MXLArchiveReader.firstRootFilePath(in: container) else { throw EditError.unreadable }
-        let score = unpacked.appendingPathComponent(root)
-        try rewriteText(at: score) { change($0) }
-        let copy = work.appendingPathComponent("score.mxl")
-        try fm.copyItem(at: url, to: copy)
-        try run("/usr/bin/zip", ["-q", "-X", copy.path, root], in: unpacked)
+        let copy = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".mxl")
+        defer { try? fm.removeItem(at: copy) }
+        try changed.write(to: copy)
         _ = try fm.replaceItemAt(url, withItemAt: copy)
-    }
-
-    private static func run(_ tool: String, _ arguments: [String], in directory: URL? = nil) throws {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: tool)
-        process.arguments = arguments
-        if let directory { process.currentDirectoryURL = directory }
-        process.standardOutput = FileHandle.nullDevice
-        process.standardError = FileHandle.nullDevice
-        try process.run()
-        process.waitUntilExit()
-        guard process.terminationStatus == 0 else { throw EditError.zipFailed }
     }
 }
 
