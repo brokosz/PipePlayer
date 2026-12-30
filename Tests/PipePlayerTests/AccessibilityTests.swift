@@ -75,6 +75,16 @@ struct AccessibilityTests {
         try await body(state, window)
     }
 
+    /// Not nested in the test: Xcode 16 doesn't put a function inside a
+    /// closure on the main actor.
+    private func table(in view: NSView) -> NSTableView? {
+        if let table = view as? NSTableView { return table }
+        for child in view.subviews {
+            if let found = table(in: child) { return found }
+        }
+        return nil
+    }
+
     private func settle() async throws { try await Task.sleep(for: .milliseconds(500)) }
 
     /// Add a control and forget to name it, and this fails.
@@ -152,16 +162,8 @@ struct AccessibilityTests {
 
     @Test func aSetsRowsReadAsOneSentenceAndCanMove() async throws {
         try await withWindow(set: true) { state, window in
-            // Not with `??`: Xcode 16 won't read `subviews` in its autoclosure.
-            func table(_ view: NSView) -> NSTableView? {
-                if let table = view as? NSTableView { return table }
-                for child in view.subviews {
-                    if let found = table(child) { return found }
-                }
-                return nil
-            }
             let content = try #require(window.contentView)
-            let list = try #require(table(content))
+            let list = try #require(table(in: content))
             let row = try #require(list.rowView(atRow: 0, makeIfNecessary: true))
             let elements = AccessibilityTree(under: row).elements
             let spoken = try #require(elements.first { ($0.label + $0.value).hasPrefix("1, Alpha") })
