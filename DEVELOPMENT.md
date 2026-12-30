@@ -151,9 +151,16 @@ lasts 18 years, but only works with the cert it was made for: a new cert needs
 a new profile, and the secrets change together. An app whose profile has
 expired won't launch.
 
-The Mac App Store build's profile is Xcode's to manage. On a Mac that doesn't
-have it yet, archive once in Xcode, or add `-allowProvisioningUpdates` to the
-`xcodebuild` in `scripts/mac_app_store.sh`.
+The Mac App Store build's profiles are Xcode's to manage. Archiving needs a
+development one, good for a year and only for Macs on the team's device list.
+On a new Mac, or after a year, build once with these flags (archiving can't
+add the Mac), then use `scripts/mac_app_store.sh`:
+
+```bash
+xcodebuild -project iOS/PipePlayer.xcodeproj -scheme "PipePlayer Mac" \
+  -destination "platform=macOS" -derivedDataPath .build/mac-store \
+  -allowProvisioningUpdates -allowProvisioningDeviceRegistration build
+```
 
 ## Format notes
 
