@@ -1,6 +1,7 @@
 import Testing
 import Foundation
 @testable import PipePlayer
+@testable import PipePlayerCore
 
 /// Tempo is 60 throughout unless a test says otherwise, so a quarter note
 /// is a second and note lengths read as times.

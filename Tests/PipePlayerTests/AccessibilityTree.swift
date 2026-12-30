@@ -1,6 +1,7 @@
 import AppKit
 import SwiftUI
 @testable import PipePlayer
+@testable import PipePlayerCore
 
 /// Reads a window the way VoiceOver does: every element macOS would offer
 /// it, with its name, value and actions.

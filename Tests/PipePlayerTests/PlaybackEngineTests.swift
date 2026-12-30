@@ -2,6 +2,7 @@ import Testing
 import AVFoundation
 import Foundation
 @testable import PipePlayer
+@testable import PipePlayerCore
 
 // Serialized rather than the default parallel execution: each test spins up
 // a real AVAudioEngine, and the export tests wait on a real (if very short)
@@ -562,7 +563,7 @@ struct PlaybackEngineTests {
     @Test func droneIsResentOnceANewSoundFontHasSettled() async throws {
         let settings = SoundSettings(defaults: SoundSettingsTests.scratch())
         let spy = DroneSpySampler()
-        let engine = PlaybackEngine(settings: settings, sampler: spy)
+        let engine = PlaybackEngine(settings: settings, sampler: spy, coordinator: PlaybackCoordinator())
         engine.load(voices: [voice(timeSignature: "4/4", tempo: 30)])
         engine.isDroneEnabled = true
         engine.play()

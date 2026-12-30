@@ -7,7 +7,8 @@ quirks are handled. For what the app does, see [README.md](README.md).
 
 - macOS 13 or later
 - Swift 5.10+ toolchain. Xcode or the standalone Command Line Tools both
-  work; Xcode isn't required
+  work; Xcode isn't required for the Mac app
+- Xcode, for the iPhone and iPad app and the Mac App Store app
 
 ## Building & running
 
@@ -27,10 +28,68 @@ bare executable:
 This produces a release build at `dist/PipePlayer.app`. Copy it to
 `/Applications` or `~/Applications`. Re-run after code changes.
 
+### The iPhone and iPad app
+
+The code is in four modules:
+
+- `PipePlayerCore`: parsers, playback, sets, export. Shared, with no AppKit
+  or UIKit
+- `PipePlayer`: the Mac app, as a library
+- `PipePlayerDirect`: the GitHub build of it, which adds Sparkle
+- `PipePlayerMobile`: the iPhone and iPad app. What it decides (which layout
+  fits, what's in the library, what a phone call does) is in `Logic/`, with
+  no UI in it, so `swift test` covers it on a Mac
+
+`iOS/PipePlayer.xcodeproj` only wraps `PipePlayerMobile` in an app. Open it
+and run the **PipePlayer iOS** scheme, or:
+
+```bash
+xcodebuild -project iOS/PipePlayer.xcodeproj -scheme "PipePlayer iOS" \
+  -destination "generic/platform=iOS Simulator" -derivedDataPath .build/ios build
+scripts/check_ios_bundle.sh .build/ios/Build/Products/Debug-iphonesimulator/PipePlayer.app
+```
+
+The layout goes by the space there is and the fold's position, never the
+device, so an iPhone Duo opened mid-tune is only a change of size
+(`PracticeLayout`). iCloud Drive needs a signed build on a real device; in
+the simulator the library stays in the app's own folder.
+
+### The Mac App Store app
+
+The same Mac app, sandboxed and without Sparkle. `iOS/MacApp` wraps the
+`PipePlayer` library in an app; the **PipePlayer Mac** scheme in
+`iOS/PipePlayer.xcodeproj` builds it.
+
+```bash
+scripts/mac_app_store.sh            # archive and check, nothing leaves the Mac
+scripts/mac_app_store.sh --upload   # and send it to App Store Connect
+```
+
+Its version follows the GitHub release: set both numbers in the project, and
+give every upload a new build number.
+`scripts/check_mac_store_bundle.sh` fails an app that has any Sparkle in it
+or isn't sandboxed.
+
+What differs in the sandbox is decided at run time, so the GitHub build runs
+the same code and none of this applies to it:
+
+- **Files.** The app can only read what was opened, and keeps that access in
+  security-scoped bookmarks (`FilePermissions`). A set's tunes are separate
+  files, so the first time it asks for their folder; say no and the set has
+  an Allow Access button.
+- **SoundFonts** are copied to `Library/SoundFonts` in the app's container.
+  One added in the GitHub build has to be added again.
+- **Plugins** already load out of process, which the sandbox requires.
+
+To try it without touching the real app's settings, build it under another
+bundle ID.
+
 ## CI & releases
 
-Every push and PR to `main` runs `swift build` and `swift test` on macOS via
-[GitHub Actions](.github/workflows/ci.yml).
+Every push and PR to `main` runs `swift build` and `swift test`, and builds
+the iPhone and iPad app and the Mac App Store app, on macOS via
+[GitHub Actions](.github/workflows/ci.yml). Releases are the GitHub Mac app
+only.
 
 To cut a release, push an annotated `v*` tag whose message is the version
 followed by the release notes in Markdown:
@@ -248,5 +307,6 @@ third-party encoder would be the project's only dependency.
   barline/repeat semantics) were cross-checked against
   [tomvodi/limepipes-plugin-bww](https://github.com/tomvodi/limepipes-plugin-bww)
   (MIT), an open-source parser for the format.
-- The embellishment-to-grace-note table was transcribed from
-  [Ensemble](https://thisisensemble.com)'s embellishment palettes.
+- The embellishment-to-grace-note table holds the standard Highland bagpipe
+  gracings, transcribed from [Ensemble](https://thisisensemble.com)'s
+  embellishment palettes.

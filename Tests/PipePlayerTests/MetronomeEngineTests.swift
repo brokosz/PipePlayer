@@ -1,6 +1,7 @@
 import Testing
 import Foundation
 @testable import PipePlayer
+@testable import PipePlayerCore
 
 @MainActor
 @Suite(.serialized)
@@ -9,7 +10,7 @@ struct MetronomeEngineTests {
     private let metronome = MetronomeSettings(defaults: SoundSettingsTests.scratch())
 
     private func makeEngine() -> PlaybackEngine {
-        PlaybackEngine(settings: SoundSettings(defaults: SoundSettingsTests.scratch()), metronome: metronome)
+        PlaybackEngine(settings: SoundSettings(defaults: SoundSettingsTests.scratch()), metronome: metronome, coordinator: PlaybackCoordinator())
     }
 
     private func voice(_ meter: String, _ bars: [[Double]], id: String = "m") -> Voice {

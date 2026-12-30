@@ -1,4 +1,5 @@
 import SwiftUI
+import PipePlayerCore
 
 /// One mute checkbox per voice of the tune at the playhead — a MusicXML
 /// arrangement's parts, or harmony files added to the tune. Shown by

@@ -2,6 +2,7 @@ import Testing
 import AppKit
 import SwiftUI
 @testable import PipePlayer
+@testable import PipePlayerCore
 
 /// The words, without a window.
 struct SpokenTextTests {
@@ -153,6 +154,16 @@ struct AccessibilityTests {
             #expect(composer.press())
             try await settle()
             #expect(AccessibilityTree(window).first(.textField, labelled: "Composer") != nil)
+        }
+    }
+
+    /// A long composer's name gets cut off; the time signature doesn't.
+    @Test func theTimeSignatureComesBeforeTheComposer() async throws {
+        try await withWindow(set: false) { _, window in
+            let labels = AccessibilityTree(window).elements.map { $0.label.isEmpty ? $0.value : $0.label }
+            let meter = try #require(labels.firstIndex { $0.hasPrefix("Time signature") })
+            let composer = try #require(labels.firstIndex(of: "Composer"))
+            #expect(meter < composer)
         }
     }
 

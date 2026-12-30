@@ -1,4 +1,5 @@
 import SwiftUI
+import PipePlayerCore
 
 /// The metronome's settings, opened from the chevron beside its button.
 /// They're shared by every tab; the button itself is each tab's own.

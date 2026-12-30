@@ -1,6 +1,7 @@
 import Testing
 import Foundation
 @testable import PipePlayer
+@testable import PipePlayerCore
 
 /// Shift-clicking parts on the progress bar loops a run of them.
 @MainActor

@@ -1,4 +1,5 @@
 import AppKit
+import PipePlayerCore
 
 /// The keys that work the transport.
 enum TransportKey: Equatable {
