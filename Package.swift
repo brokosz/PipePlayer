@@ -6,12 +6,19 @@ let package = Package(
     platforms: [
         .macOS(.v13), .iOS(.v18)
     ],
+    products: [
+        .executable(name: "PipePlayer", targets: ["PipePlayer"]),
+        .library(name: "PipePlayerMobile", targets: ["PipePlayerMobile"]),
+    ],
     dependencies: [
         .package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.10.1")
     ],
     targets: [
         // Everything both apps share: no AppKit, no UIKit.
         .target(name: "PipePlayerCore", path: "Sources/PipePlayerCore"),
+        // The iPhone and iPad app, wrapped by iOS/PipePlayer.xcodeproj. Its
+        // screens are iOS only; the rest builds and is tested on the Mac.
+        .target(name: "PipePlayerMobile", dependencies: ["PipePlayerCore"], path: "Sources/PipePlayerMobile"),
         .executableTarget(
             name: "PipePlayer",
             dependencies: [
@@ -30,6 +37,11 @@ let package = Package(
             name: "PipePlayerTests",
             dependencies: ["PipePlayer", "PipePlayerCore"],
             path: "Tests/PipePlayerTests"
+        ),
+        .testTarget(
+            name: "PipePlayerMobileTests",
+            dependencies: ["PipePlayerMobile", "PipePlayerCore"],
+            path: "Tests/PipePlayerMobileTests"
         )
     ]
 )
