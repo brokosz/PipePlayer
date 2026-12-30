@@ -102,3 +102,16 @@ struct SoundFontLibraryTests {
         #expect(try FileManager.default.contentsOfDirectory(atPath: lib.path).count == 1)
     }
 }
+
+struct SandboxedSoundFontTests {
+    /// The sandbox shows that a file is there without letting it be read.
+    @Test func anUnreadableSoundFontCountsAsMissingInTheSandbox() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).sf2")
+        try Data("x".utf8).write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+        #expect(SoundFontLibrary.canPlay(url.path, isSandboxed: true))
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: url.path)
+        #expect(!SoundFontLibrary.canPlay(url.path, isSandboxed: true))
+        #expect(SoundFontLibrary.canPlay(url.path, isSandboxed: false))
+    }
+}

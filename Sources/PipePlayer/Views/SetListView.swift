@@ -81,6 +81,10 @@ struct SetListView: View {
                 .help("Remove the selected tune")
                 .accessibilityLabel("Remove Tune")
                 Spacer()
+                if !appState.blockedFiles.isEmpty {
+                    Button("Allow Access…") { appState.allowAccess() }
+                        .help("Choose the folder these tunes are in, so PipePlayer can open them")
+                }
             }
             .glassButton(otherwise: .borderless)
             .padding(.top, 4)

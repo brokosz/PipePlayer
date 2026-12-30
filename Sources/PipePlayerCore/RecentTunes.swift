@@ -13,13 +13,15 @@ package final class RecentTunes: ObservableObject {
     @Published package private(set) var urls: [URL] = []
 
     private let defaults: UserDefaults
+    private let permissions: FilePermissions
     private let maxCount = 10
     package static let bookmarksKey = "PipePlayer.recentFileBookmarks"
     /// Pre-bookmark versions stored plain paths here. Read once to migrate.
     package static let legacyPathsKey = "PipePlayer.recentFileURLs"
 
-    package init(defaults: UserDefaults = .standard) {
+    package init(defaults: UserDefaults = .standard, permissions: FilePermissions = .shared) {
         self.defaults = defaults
+        self.permissions = permissions
         load()
     }
 
@@ -53,8 +55,7 @@ package final class RecentTunes: ObservableObject {
     private func load() {
         if let bookmarks = defaults.array(forKey: Self.bookmarksKey) as? [Data] {
             urls = bookmarks.compactMap { data in
-                var isStale = false
-                guard let url = try? URL(resolvingBookmarkData: data, bookmarkDataIsStale: &isStale),
+                guard let url = permissions.resolve(data),
                       FileManager.default.fileExists(atPath: url.path) else { return nil }
                 return url
             }
@@ -69,7 +70,7 @@ package final class RecentTunes: ObservableObject {
     }
 
     private func save() {
-        defaults.set(urls.compactMap { try? $0.bookmarkData() }, forKey: Self.bookmarksKey)
+        defaults.set(urls.compactMap { try? permissions.bookmark(for: $0) }, forKey: Self.bookmarksKey)
     }
 }
 
