@@ -339,11 +339,18 @@ package final class AppState: ObservableObject {
     private func openPack(url: URL, addToRecents: Bool) {
         do {
             let cached = try SetPackage.open(url)
-            resetForSet(try SetList.load(from: cached), url: url, cachedSetURL: cached)
+            resetForSet(try Self.set(inPack: url, cached: cached), url: url, cachedSetURL: cached)
             if addToRecents { recents.add(url) }
         } catch {
             errorMessage = error.localizedDescription
         }
+    }
+
+    /// Named after the pack, which may have been renamed without being opened.
+    private static func set(inPack url: URL, cached: URL) throws -> SetList {
+        var set = try SetList.load(from: cached)
+        set.name = url.deletingPathExtension().lastPathComponent
+        return set
     }
 
     private func resetForSet(_ set: SetList, url: URL?, cachedSetURL: URL? = nil) {
@@ -567,7 +574,7 @@ package final class AppState: ObservableObject {
             // look again next time.
             if isPack {
                 let cached = try SetPackage.open(url)
-                setList = try SetList.load(from: cached)
+                setList = try Self.set(inPack: url, cached: cached)
                 cachedSetURL = cached
             } else {
                 setList = try SetList.load(from: url)

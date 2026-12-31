@@ -13,11 +13,22 @@ package struct LibraryEntry: Identifiable, Equatable {
     package var id: String { url.path }
 }
 
-/// Every tune and set in the library folder.
+package struct LibrarySubfolder: Identifiable, Equatable {
+    package var url: URL
+    package var name: String
+    package var id: String { url.path }
+}
+
+/// Every folder, tune and set in the library.
 @MainActor
 package final class Library: ObservableObject {
     package let root: URL
     @Published package private(set) var items: [LibraryEntry] = []
+    @Published package private(set) var folders: [LibrarySubfolder] = []
+    /// Before a file or folder moves, to save what's waiting to be saved.
+    package var onWillMove: ((_ url: URL) -> Void)?
+    /// Once for each file or folder moved or renamed.
+    package var onMove: ((_ old: URL, _ new: URL) -> Void)?
 
     package init(root: URL) {
         self.root = root
@@ -28,15 +39,17 @@ package final class Library: ObservableObject {
 
     package func refresh() {
         let found = Self.scan(root)
-        if found != items { items = found }
+        if found.items != items { items = found.items }
+        if found.folders != folders { folders = found.folders }
     }
 
-    private static func scan(_ root: URL) -> [LibraryEntry] {
-        let keys: [URLResourceKey] = [.isRegularFileKey, .ubiquitousItemDownloadingStatusKey]
+    private static func scan(_ root: URL) -> (items: [LibraryEntry], folders: [LibrarySubfolder]) {
+        let keys: [URLResourceKey] = [.isRegularFileKey, .isDirectoryKey, .isPackageKey, .ubiquitousItemDownloadingStatusKey]
         // Hidden files too: iCloud's stand-ins are ".Reel.bww.icloud".
-        guard let files = FileManager.default.enumerator(at: root, includingPropertiesForKeys: keys, options: .skipsPackageDescendants) else { return [] }
+        guard let files = FileManager.default.enumerator(at: root, includingPropertiesForKeys: keys, options: .skipsPackageDescendants) else { return ([], []) }
         let base = root.resolvingSymlinksInPath().pathComponents
         var found: [LibraryEntry] = []
+        var folders: [LibrarySubfolder] = []
         for case let item as URL in files {
             let file = LibraryFolder.respelled(item, under: root)
             var url = file
@@ -49,9 +62,14 @@ package final class Library: ObservableObject {
                 files.skipDescendants()
                 continue
             }
+            let values = try? file.resourceValues(forKeys: Set(keys))
+            if values?.isDirectory == true, values?.isPackage != true {
+                let isInbox = name == LibraryFolder.inboxName && file.deletingLastPathComponent().path == LibraryFolder.onDevice.path
+                if !isInbox { folders.append(LibrarySubfolder(url: file, name: name)) }
+                continue
+            }
             let ext = url.pathExtension.lowercased()
             guard fileExtensions.contains(ext) else { continue }
-            let values = try? file.resourceValues(forKeys: Set(keys))
             guard values?.isRegularFile == true else { continue }
             if let status = values?.ubiquitousItemDownloadingStatus, status == .notDownloaded { isDownloaded = false }
             if !isDownloaded { try? FileManager.default.startDownloadingUbiquitousItem(at: url) }
@@ -66,9 +84,159 @@ package final class Library: ObservableObject {
                 isDownloaded: isDownloaded
             ))
         }
-        return found.sorted {
-            let order = $0.name.localizedStandardCompare($1.name)
-            return order == .orderedSame ? $0.url.path < $1.url.path : order == .orderedAscending
+        return (
+            found.sorted { inOrder(($0.name, $0.url), ($1.name, $1.url)) },
+            folders.sorted { inOrder(($0.name, $0.url), ($1.name, $1.url)) }
+        )
+    }
+
+    private static func inOrder(_ a: (name: String, url: URL), _ b: (name: String, url: URL)) -> Bool {
+        let order = a.name.localizedStandardCompare(b.name)
+        return order == .orderedSame ? a.url.path < b.url.path : order == .orderedAscending
+    }
+
+    // MARK: - Folders
+
+    /// The folders directly in `folder`.
+    package func subfolders(of folder: URL) -> [LibrarySubfolder] {
+        folders.filter { $0.url.deletingLastPathComponent().path == folder.path }
+    }
+
+    /// The tunes and sets directly in `folder`.
+    package func items(in folder: URL) -> [LibraryEntry] {
+        items.filter { $0.url.deletingLastPathComponent().path == folder.path }
+    }
+
+    /// How many tunes and sets are in `folder`, at any depth.
+    package func itemCount(in folder: URL) -> Int {
+        items.count { LibraryFolder.isInside($0.url, folder) }
+    }
+
+    /// `folder`, or if it's gone, the nearest one above it that's left.
+    package func nearestExisting(_ folder: URL) -> URL {
+        var folder = folder
+        while folder.path != root.path, LibraryFolder.isInside(folder, root) {
+            var isDirectory: ObjCBool = false
+            if FileManager.default.fileExists(atPath: folder.path, isDirectory: &isDirectory), isDirectory.boolValue { return folder }
+            folder.deleteLastPathComponent()
+        }
+        return root
+    }
+
+    // MARK: - Changes
+
+    package enum LibraryError: LocalizedError, Equatable {
+        case emptyName, badCharacters
+        case nameTaken(String), intoItself(String), locked(String)
+
+        package var errorDescription: String? {
+            switch self {
+            case .emptyName: return "The name can't be empty."
+            case .badCharacters: return "A name can't contain “/” or “:”, or start with a dot."
+            case .nameTaken(let name): return "There's already something called “\(name)” in this folder."
+            case .intoItself(let name): return "“\(name)” can't go inside itself."
+            case .locked(let name): return "“\(name)” is locked. Unlock it to rename it."
+            }
+        }
+    }
+
+    private static func checked(_ name: String) throws -> String {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { throw LibraryError.emptyName }
+        guard !name.contains("/"), !name.contains(":"), !name.hasPrefix(".") else { throw LibraryError.badCharacters }
+        return name
+    }
+
+    /// Makes a folder, numbered if the name's taken.
+    package func createFolder(named name: String, in folder: URL) throws -> URL {
+        let url = LibraryFolder.freeURL(for: try Self.checked(name), in: folder, isFolder: true)
+        try FileAccess.write(url) { try FileManager.default.createDirectory(at: $0, withIntermediateDirectories: false) }
+        refresh()
+        return url
+    }
+
+    /// Renames a folder, or a tune's or set's file, which keeps its extension.
+    @discardableResult
+    package func rename(_ url: URL, to newName: String) throws -> URL {
+        let name = try Self.checked(newName)
+        let isFolder = LibraryFolder.isFolder(url)
+        let folder = url.deletingLastPathComponent()
+        let new = folder.appendingPathComponent(isFolder ? name : "\(name).\(url.pathExtension)")
+        guard new.lastPathComponent != url.lastPathComponent else { return url }
+        if new.lastPathComponent.lowercased() != url.lastPathComponent.lowercased(),
+           LibraryFolder.takenNames(in: folder).contains(new.lastPathComponent.lowercased()) { throw LibraryError.nameTaken(name) }
+        if !isFolder, try Self.isLockedSet(url) { throw LibraryError.locked(url.deletingPathExtension().lastPathComponent) }
+        defer { refresh() }
+        try relocate(url, to: new)
+        return new
+    }
+
+    /// Moves folders, tunes and sets into `folder`, numbered where the
+    /// name's taken. Returns where they are now.
+    @discardableResult
+    package func move(_ urls: [URL], to folder: URL) throws -> [URL] {
+        // What's inside a folder that's also moving goes with it.
+        let urls = urls.filter { url in !urls.contains { $0.path != url.path && LibraryFolder.isInside(url, $0) } }
+        for url in urls where LibraryFolder.isInside(folder, url) { throw LibraryError.intoItself(url.lastPathComponent) }
+        defer { refresh() }
+        return try urls.map { url in
+            guard url.deletingLastPathComponent().path != folder.path else { return url }
+            if url.pathExtension.lowercased() == SetList.fileExtension {
+                onWillMove?(url)
+                let pack = try Self.pack(url, in: folder)
+                try FileAccess.write(url, options: .forDeleting) { try FileManager.default.removeItem(at: $0) }
+                onMove?(url, pack)
+                return pack
+            }
+            let isFolder = LibraryFolder.isFolder(url)
+            if isFolder { try packSetsReachingOutside(url) }
+            let new = LibraryFolder.freeURL(for: url.lastPathComponent, in: folder, isFolder: isFolder)
+            try relocate(url, to: new)
+            return new
+        }
+    }
+
+    private func relocate(_ url: URL, to new: URL) throws {
+        onWillMove?(url)
+        try FileAccess.move(url, to: new)
+        onMove?(url, new)
+    }
+
+    /// A pack in `folder` of the loose set at `url`, with its tunes.
+    private static func pack(_ url: URL, in folder: URL) throws -> URL {
+        var set = try SetList.load(from: url)
+        set.name = url.deletingPathExtension().lastPathComponent
+        return try createSet(set, relativeTo: url, in: folder)
+    }
+
+    /// Loose sets find their tunes by where they are, so one whose tunes
+    /// aren't moving along with it is made into a pack first.
+    private func packSetsReachingOutside(_ folder: URL) throws {
+        guard let files = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil, options: .skipsHiddenFiles) else { return }
+        let loose = files.compactMap { $0 as? URL }.filter { $0.pathExtension.lowercased() == SetList.fileExtension }
+        for found in loose {
+            let url = LibraryFolder.respelled(found, under: root)
+            guard let set = try? SetList.load(from: url) else { continue }
+            let tunes = set.entries.flatMap { [$0.ref] + $0.harmonies }.map { set.url(for: $0, relativeTo: url) }
+            // One with a tune missing already is left as it is.
+            guard !tunes.contains(where: { $0 == nil }), !tunes.compactMap({ $0 }).allSatisfy({ LibraryFolder.isInside($0, folder) }) else { continue }
+            onWillMove?(url)
+            let pack = try Self.pack(url, in: url.deletingLastPathComponent())
+            try FileAccess.write(url, options: .forDeleting) { try FileManager.default.removeItem(at: $0) }
+            onMove?(url, pack)
+        }
+    }
+
+    private static func isLockedSet(_ url: URL) throws -> Bool {
+        // One iCloud hasn't brought down yet can't say.
+        guard FileManager.default.fileExists(atPath: url.path) else { return false }
+        switch url.pathExtension.lowercased() {
+        case SetList.fileExtension: return try SetList.load(from: url).isLocked
+        case SetPackage.fileExtension:
+            let cache = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            defer { try? FileManager.default.removeItem(at: cache) }
+            return try SetList.load(from: SetPackage.open(url, cacheRoot: cache)).isLocked
+        default: return false
         }
     }
 
@@ -78,9 +246,13 @@ package final class Library: ObservableObject {
         return items.filter { $0.name.range(of: words, options: [.caseInsensitive, .diacriticInsensitive]) != nil }
     }
 
-    package func delete(_ item: LibraryEntry) throws {
-        try FileAccess.write(item.url, options: .forDeleting) { try FileManager.default.removeItem(at: $0) }
-        refresh()
+    /// Deletes a tune, a set, or a folder and everything in it.
+    package func delete(_ url: URL, toTrash: Bool) throws {
+        defer { refresh() }
+        try FileAccess.write(url, options: .forDeleting) { url in
+            let file = LibraryFolder.onDisk(url)
+            if toTrash { try FileManager.default.trashItem(at: file, resultingItemURL: nil) } else { try FileManager.default.removeItem(at: file) }
+        }
     }
 
     /// Saves `set` and copies of its tunes as a new pack, numbered if the

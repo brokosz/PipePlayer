@@ -128,7 +128,7 @@ final class MobileModel: ObservableObject {
     func delete(_ item: LibraryEntry) {
         attempt {
             if state.currentURL?.path == item.url.path { close() }
-            try library.delete(item)
+            try library.delete(item.url, toTrash: false)
         }
     }
 

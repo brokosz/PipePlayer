@@ -39,7 +39,7 @@ struct LibraryTests {
         let root = try scratchFolder()
         try writeTune("x", to: root.appendingPathComponent("Reel.abc"))
         let library = Library(root: root)
-        try library.delete(library.items[0])
+        try library.delete(library.items[0].url, toTrash: false)
         #expect(library.items.isEmpty)
         #expect(try FileManager.default.contentsOfDirectory(atPath: root.path).isEmpty)
     }
