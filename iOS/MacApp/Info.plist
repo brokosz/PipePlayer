@@ -30,6 +30,18 @@
     <string>NSApplication</string>
     <key>LSApplicationCategoryType</key>
     <string>public.app-category.music</string>
+    <key>NSUbiquitousContainers</key>
+    <dict>
+        <key>iCloud.com.brokosz.pipeplayer</key>
+        <dict>
+            <key>NSUbiquitousContainerIsDocumentScopePublic</key>
+            <true/>
+            <key>NSUbiquitousContainerName</key>
+            <string>PipePlayer</string>
+            <key>NSUbiquitousContainerSupportedFolderLevels</key>
+            <string>Any</string>
+        </dict>
+    </dict>
     <key>CFBundleDocumentTypes</key>
     <array>
         <dict>

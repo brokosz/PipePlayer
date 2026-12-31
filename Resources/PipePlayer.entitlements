@@ -8,5 +8,23 @@
          validation can't refuse a plugin's UI bundle. -->
     <key>com.apple.security.cs.disable-library-validation</key>
     <true/>
+    <!-- The iCloud library, shared with the iPhone and iPad app. Only a
+         provisioning profile allows these, and macOS won't launch an app that
+         claims them without one: package_app.sh takes every
+         com.apple.developer key and the application identifier out when it
+         has no profile. Xcode adds the identifiers and the environment
+         itself; codesign doesn't. -->
+    <key>com.apple.application-identifier</key>
+    <string>Y3452Q6ZZ5.com.brokosz.pipeplayer</string>
+    <key>com.apple.developer.team-identifier</key>
+    <string>Y3452Q6ZZ5</string>
+    <key>com.apple.developer.icloud-container-environment</key>
+    <string>Production</string>
+    <key>com.apple.developer.icloud-container-identifiers</key>
+    <array><string>iCloud.com.brokosz.pipeplayer</string></array>
+    <key>com.apple.developer.icloud-services</key>
+    <array><string>CloudDocuments</string></array>
+    <key>com.apple.developer.ubiquity-container-identifiers</key>
+    <array><string>iCloud.com.brokosz.pipeplayer</string></array>
 </dict>
 </plist>

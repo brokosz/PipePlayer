@@ -34,6 +34,8 @@ TYPES="$(plutil -p "$PLIST")"
 for ext in bww bmw abc musicxml xml mxl pipeset pipepack; do
     grep -q "\"${ext}\"" <<< "$TYPES" || fail "no file type for .${ext}"
 done
+CONTAINER="iCloud.com.brokosz.pipeplayer"
+[ "$(plist "NSUbiquitousContainers:${CONTAINER}:NSUbiquitousContainerName")" = "PipePlayer" ] || fail "${CONTAINER} not named in Info.plist"
 
 if [ -z "${UNSIGNED:-}" ]; then
     codesign --verify --deep --strict "$APP" 2>&1 || fail "code signature doesn't verify"
@@ -42,6 +44,16 @@ if [ -z "${UNSIGNED:-}" ]; then
         grep -q "\"com.apple.security.${key}\":true" <<< "$ENTITLEMENTS" || fail "not entitled to ${key}"
     done
     ! grep -q 'disable-library-validation' <<< "$ENTITLEMENTS" || fail "library validation is off"
+
+    # The iCloud library, and the profile that allows it.
+    grep -q '"com.apple.developer.icloud-services":\["CloudDocuments"\]' <<< "$ENTITLEMENTS" || fail "not entitled to iCloud documents"
+    for key in icloud ubiquity; do
+        grep -qF "\"com.apple.developer.${key}-container-identifiers\":[\"${CONTAINER}\"]" <<< "$ENTITLEMENTS" || fail "not entitled to ${key} container ${CONTAINER}"
+    done
+    PROFILE="${APP}/Contents/embedded.provisionprofile"
+    [ -f "$PROFILE" ] || fail "no provisioning profile"
+    ALLOWED="$(security cms -D -i "$PROFILE" 2>/dev/null | plutil -extract 'Entitlements.com\.apple\.developer\.ubiquity-container-identifiers' json -o - - 2>/dev/null || true)"
+    grep -qF "\"${CONTAINER}\"" <<< "$ALLOWED" || fail "the provisioning profile doesn't allow ${CONTAINER}"
 fi
 
 echo "Mac App Store bundle checks passed"

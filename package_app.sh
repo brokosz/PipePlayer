@@ -22,6 +22,16 @@ SPARKLE_PUBLIC_KEY="67Eke9Tf7hvXUekuLdY7vIE4LzMiYLXJyTEssxfk+jM="
 # the release workflow passes the Developer ID Application identity, e.g.
 # PIPEPLAYER_SIGN_IDENTITY="Developer ID Application: BRADLEY ALAN ROKOSZ (Y3452Q6ZZ5)".
 SIGN_IDENTITY="${PIPEPLAYER_SIGN_IDENTITY:--}"
+# Developer ID provisioning profile, embedded in the app: it's what allows the
+# iCloud library. Without one the app is signed without iCloud, since macOS
+# won't launch an app that claims it with no profile.
+PROFILE="${PIPEPLAYER_PROFILE:-}"
+if [ -n "${PROFILE}" ]; then
+    [ "${SIGN_IDENTITY}" != "-" ] || { echo "PIPEPLAYER_PROFILE needs PIPEPLAYER_SIGN_IDENTITY: an ad-hoc app with a profile won't launch"; exit 1; }
+    PROFILE_APP_ID="$(security cms -D -i "${PROFILE}" 2>/dev/null \
+        | plutil -extract 'Entitlements.com\.apple\.application-identifier' raw -o - - 2>/dev/null || true)"
+    [ "${PROFILE_APP_ID#*.}" = "${BUNDLE_ID}" ] || { echo "PIPEPLAYER_PROFILE is for '${PROFILE_APP_ID}', not ${BUNDLE_ID}"; exit 1; }
+fi
 
 swift build -c release
 
@@ -119,6 +129,18 @@ cat > "${DIST_APP}/Contents/Info.plist" << PLIST
     <string>NSApplication</string>
     <key>LSApplicationCategoryType</key>
     <string>public.app-category.music</string>
+    <key>NSUbiquitousContainers</key>
+    <dict>
+        <key>iCloud.com.brokosz.pipeplayer</key>
+        <dict>
+            <key>NSUbiquitousContainerIsDocumentScopePublic</key>
+            <true/>
+            <key>NSUbiquitousContainerName</key>
+            <string>PipePlayer</string>
+            <key>NSUbiquitousContainerSupportedFolderLevels</key>
+            <string>Any</string>
+        </dict>
+    </dict>
     <key>CFBundleDocumentTypes</key>
     <array>
         <dict>
@@ -263,6 +285,10 @@ cat > "${DIST_APP}/Contents/Info.plist" << PLIST
 </plist>
 PLIST
 
+if [ -n "${PROFILE}" ]; then
+    cp "${PROFILE}" "${DIST_APP}/Contents/embedded.provisionprofile"
+fi
+
 # Downloaded resources (e.g. an icon dragged in from Downloads) can carry
 # FinderInfo/resource-fork xattrs that make codesign refuse to sign — strip
 # them from the assembled bundle before signing rather than assuming the
@@ -283,7 +309,17 @@ else
     sign "${SPARKLE}/Versions/B/Autoupdate"
     sign "${SPARKLE}/Versions/B/Updater.app"
     sign "${SPARKLE}"
-    sign --entitlements "Resources/PipePlayer.entitlements" "${DIST_APP}"
+    ENTITLEMENTS="${BUILD_ROOT}/PipePlayer.entitlements"
+    cp "Resources/PipePlayer.entitlements" "${ENTITLEMENTS}"
+    if [ -z "${PROFILE}" ]; then
+        echo "No PIPEPLAYER_PROFILE: signing without iCloud"
+        for key in com.apple.application-identifier com.apple.developer.team-identifier \
+            com.apple.developer.icloud-container-environment com.apple.developer.icloud-container-identifiers \
+            com.apple.developer.icloud-services com.apple.developer.ubiquity-container-identifiers; do
+            /usr/libexec/PlistBuddy -c "Delete :${key}" "${ENTITLEMENTS}"
+        done
+    fi
+    sign --entitlements "${ENTITLEMENTS}" "${DIST_APP}"
 fi
 codesign --verify --deep --strict "${DIST_APP}"
 
