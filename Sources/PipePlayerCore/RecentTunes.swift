@@ -87,12 +87,21 @@ extension URL {
     /// `new`. Nil if it's neither.
     package func moved(from old: URL, to new: URL) -> URL? {
         for (path, base) in [
-            (standardizedFileURL.pathComponents, old.standardizedFileURL.pathComponents),
-            (resolvingSymlinksInPath().pathComponents, old.resolvingSymlinksInPath().pathComponents),
+            (Self.plainComponents(standardizedFileURL), Self.plainComponents(old.standardizedFileURL)),
+            (Self.plainComponents(resolvingSymlinksInPath()), Self.plainComponents(old.resolvingSymlinksInPath())),
         ] where path.starts(with: base) {
             return path.dropFirst(base.count).reduce(new) { $0.appendingPathComponent($1) }
         }
         return nil
+    }
+
+    /// Without the /private that /var and /tmp are really in. The system
+    /// answers either way, and only takes it off itself while the file's
+    /// there, which one that has moved isn't.
+    private static func plainComponents(_ url: URL) -> [String] {
+        let parts = url.pathComponents
+        guard parts.count > 2, parts[1] == "private", ["var", "tmp", "etc"].contains(parts[2]) else { return parts }
+        return [parts[0]] + parts.dropFirst(2)
     }
 
     /// By file identity, not path string — a resolved bookmark can come

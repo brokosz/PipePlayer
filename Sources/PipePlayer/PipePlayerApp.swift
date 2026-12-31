@@ -52,6 +52,11 @@ public struct PipePlayerApp: App {
             }
         }
 
+        Window("Library", id: LibraryWindow.id) {
+            LibraryWindow(model: .shared)
+        }
+        .defaultSize(width: 720, height: 460)
+
         Settings {
             SettingsView(updater: updates.controls)
         }
@@ -73,6 +78,7 @@ enum Links {
 private struct AppMenuCommands: View {
     @FocusedObject private var appState: AppState?
     @ObservedObject private var recents = RecentTunes.shared
+    @ObservedObject private var library = MacLibrary.shared
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
@@ -99,6 +105,16 @@ private struct AppMenuCommands: View {
             AppState.chooseTuneFiles().forEach(open)
         }
         .keyboardShortcut("o", modifiers: .command)
+
+        Button("Library") { openWindow(id: LibraryWindow.id) }
+            .keyboardShortcut("l", modifiers: [.command, .shift])
+
+        Button("Add to Library") {
+            guard let appState else { return }
+            openWindow(id: LibraryWindow.id)
+            Task { await library.add(appState) }
+        }
+        .disabled(!library.canAdd(appState))
 
         Button("Add Harmony…") {
             guard let appState else { return }

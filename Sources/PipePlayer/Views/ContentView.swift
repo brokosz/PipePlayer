@@ -492,7 +492,7 @@ private struct TuneDropDelegate: DropDelegate {
 /// Hands back the `NSWindow` hosting a SwiftUI view — SwiftUI has no
 /// public way to reach it, and `TuneOpener` needs it to bring an
 /// already-open tab forward.
-private struct WindowAccessor: NSViewRepresentable {
+struct WindowAccessor: NSViewRepresentable {
     let onWindow: (NSWindow?) -> Void
 
     func makeNSView(context: Context) -> NSView {

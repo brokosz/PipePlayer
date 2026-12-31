@@ -330,6 +330,8 @@ struct LibraryWordingTests {
         #expect(SpokenText.deleteWarning(itemCount: 1, isInICloud: false) == "It has 1 tune or set in it. This removes it from this device.")
         #expect(SpokenText.deleteWarning(itemCount: nil, isInICloud: true) == "This removes it from all your devices.")
         #expect(SpokenText.deleteWarning(itemCount: 0, isInICloud: true) == "This removes it from all your devices.")
+        #expect(SpokenText.deleteWarning(itemCount: 12, isInICloud: true, toTrash: true)
+            == "It has 12 tunes and sets in it. This moves them to the Trash and removes them from all your devices.")
     }
 
     @Test func aFolderIsSpokenWithWhatItHolds() {

@@ -13,13 +13,12 @@ package enum SpokenText {
         itemCount == nil ? "Delete “\(name)”?" : "Delete “\(name)” and everything in it?"
     }
 
-    package static func deleteWarning(itemCount: Int?, isInICloud: Bool) -> String {
+    package static func deleteWarning(itemCount: Int?, isInICloud: Bool, toTrash: Bool = false) -> String {
+        let count = itemCount ?? 0
+        let holds = count == 0 ? "" : count == 1 ? "It has 1 tune or set in it. " : "It has \(count) tunes and sets in it. "
+        let them = count > 1 ? "them" : "it"
         let place = isInICloud ? "all your devices" : "this device"
-        switch itemCount ?? 0 {
-        case 0: return "This removes it from \(place)."
-        case 1: return "It has 1 tune or set in it. This removes it from \(place)."
-        case let count: return "It has \(count) tunes and sets in it. This removes them from \(place)."
-        }
+        return holds + (toTrash ? "This moves \(them) to the Trash\(isInICloud ? " and removes \(them) from \(place)" : "")." : "This removes \(them) from \(place).")
     }
 
 

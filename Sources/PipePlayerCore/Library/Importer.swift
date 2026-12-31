@@ -12,7 +12,11 @@ package enum Importer {
         package var errorDescription: String? {
             switch self {
             case .setWithoutTunes(let name):
+                #if os(macOS)
+                return "“\(name)” only points to its tunes, and they can't be opened from here. Open the set, choose File → Export Set…, then add that file."
+                #else
                 return "“\(name)” only points to its tunes, and they aren't with it. On your Mac, open the set and choose File → Export Set…, then open that file here."
+                #endif
             case .unsupported(let name):
                 return "PipePlayer can't open “\(name)”. It opens .bww, .bmw, .abc, .musicxml, .xml, .mxl and .pipepack files."
             case .noTunes(let name):
