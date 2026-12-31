@@ -44,6 +44,7 @@
       <li><a href="#harmonies">Harmonies</a></li>
       <li><a href="#details">Tune details</a></li>
       <li><a href="#tabs">Tabs and windows</a></li>
+      <li><a href="#library">Library</a></li>
       <li><a href="#sets">Sets</a></li>
       <li><a href="#locking">Locking a set</a></li>
       <li><a href="#sharing">Sharing sets</a></li>
@@ -256,6 +257,40 @@
       <p>When you quit and open PipePlayer again, your tabs come back with the same tempo, muted voices and harmonies. To start fresh each time instead, turn off <b>Reopen tabs at launch</b> in <b>Settings → General</b>.</p>
     </section>
 
+    <section id="library">
+      <h2>Library</h2>
+      <p>The library is a folder in your iCloud Drive called PipePlayer. Your Mac, iPhone and iPad all show the same one, so a tune you add on one is on the others. It's a pane on the left of the player. The button at the top left of the window shows and hides it, and so does <b>View → Show Library</b> (<kbd>⇧⌘L</kbd>). Drag its edge to make it wider.</p>
+      <p>You don't have to use it. Files you open from anywhere else work as they always have, and nothing is copied.</p>
+
+      <h3>Add tunes</h3>
+      <ul>
+        <li>Drag tunes, sets or whole folders into the pane, or use <b>+</b>. They're copied, and the originals aren't touched. A folder keeps its layout.</li>
+        <li><b>File → Add to Library</b> copies in the tune or set that's open. A set goes in with all its tunes. Your tab stays on the original, not the copy.</li>
+        <li>New tunes and sets go in the folder you're looking at. A tune that's already in the library isn't added twice.</li>
+      </ul>
+
+      <h3>Open and find them</h3>
+      <ul>
+        <li>Double-click a tune or set, or select it and press <kbd>Return</kbd>. It takes the place of what's in the tab, and that tune's tempo, mutes and harmonies are remembered for next time you open it from the library. A new set you haven't saved is never replaced.</li>
+        <li>To keep both open, right-click and choose <b>Open in New Tab</b>.</li>
+        <li>Double-click a folder, or click its arrow, to go into it. The arrow at the top goes back (<kbd>⌘↑</kbd>). Once there are a few tunes, <b>Recent</b> has what you opened last.</li>
+        <li>Search looks through every folder and shows which one each result is in.</li>
+        <li>Drag a tune from the library onto the player to add it to a set or as a harmony.</li>
+      </ul>
+
+      <h3>Folders</h3>
+      <ul>
+        <li><b>+ → New Folder…</b> makes one inside the folder you're looking at. They can go as deep as you like.</li>
+        <li>Drag tunes, sets and folders onto a folder to move them, or right-click for <b>Move To</b>. Drop them on the arrow at the top to move them up a folder.</li>
+        <li>Tunes are listed by the title written in them, not by file name. Right-click to rename: for a tune, that changes its title and leaves the file's name alone.</li>
+        <li>Moving or renaming something that's open doesn't close it or stop it playing.</li>
+        <li>They're ordinary folders. The Finder and the Files app show the same ones.</li>
+      </ul>
+
+      <h3>Delete</h3>
+      <p>Right-click and choose <b>Delete…</b>, or press <kbd>Delete</kbd>. It goes to your Mac's Trash, and it goes from your iPhone and iPad too. Deleting a folder deletes what's in it; PipePlayer says how much that is first.</p>
+    </section>
+
     <section id="sets">
       <h2>Sets</h2>
       <p>A set is a list of tunes played straight through, each once, each at its own tempo, the next coming in on the beat. Use one for an MSR, a medley, or a few jigs to hear how they sit together.</p>
@@ -420,6 +455,8 @@
         <tr><td><kbd>⌘N</kbd> New Window</td><td>Opens a new window.</td></tr>
         <tr><td><kbd>⇧⌘N</kbd> New Set</td><td>Starts an empty set.</td></tr>
         <tr><td><kbd>⌘O</kbd> Open…</td><td>Opens tunes, sets and packs.</td></tr>
+        <tr><td><kbd>⇧⌘L</kbd> Show Library</td><td>Shows or hides your <a href="#library">library</a>.</td></tr>
+        <tr><td>Add to Library</td><td>Copies the open tune or set into the library.</td></tr>
         <tr><td><kbd>⌥⌘O</kbd> Add Harmony…</td><td>Adds a harmony to the tune that's playing.</td></tr>
         <tr><td><kbd>⌘S</kbd> Save Set…</td><td>Saves a new set for the first time.</td></tr>
         <tr><td>Export Set…</td><td>Saves the set as a <code>.pipepack</code> to share.</td></tr>
@@ -463,6 +500,8 @@
       <p>If PipePlayer can't find your SoundFont (on a drive that isn't connected, say) or can't load your plugin, it uses the built-in sound and Settings explains why. Your choice comes back once the file or plugin is available again.</p>
       <h3>MIDI Out is greyed out</h3>
       <p>macOS couldn't create PipePlayer's MIDI source. Quit and reopen PipePlayer.</p>
+      <h3>The library says iCloud Drive is off</h3>
+      <p>The library is in iCloud Drive, so it needs it on. Open System Settings, click your name, then iCloud, and turn on iCloud Drive with PipePlayer allowed to use it.</p>
       <h3>A set's tune is dimmed</h3>
       <p>Its file has moved or been deleted. Put it back where it was, or remove it from the set and add it again from its new place.</p>
       <h3>I can't change anything in a set</h3>
@@ -471,7 +510,7 @@
 
     <section id="privacy">
       <h2>Privacy and support</h2>
-      <p>PipePlayer collects nothing: no account, no analytics. The only thing it fetches from the internet is the update check, from GitHub. It remembers your recent files, open tabs and settings on your Mac.</p>
+      <p>PipePlayer collects nothing: no account, no analytics. The only thing it fetches from the internet is the update check, from GitHub. If you use the library, its files are in your own iCloud Drive, which Apple syncs between your devices. It remembers your recent files, open tabs and settings on your Mac.</p>
       <p>PipePlayer is free and open source. If it's earned a spot in your practice, you can <a href="https://ko-fi.com/brokosz">buy me a coffee on Ko-fi</a>. Problems and ideas go on <a href="https://github.com/brokosz/PipePlayer/issues">GitHub</a>.</p>
     </section>
 

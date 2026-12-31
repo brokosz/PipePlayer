@@ -210,6 +210,7 @@ struct TuneDetailsForm: View {
             try model.state.setTuneInfo(.type, to: type)
             try model.state.setTuneInfo(.composer, to: composer)
         }
+        model.library.refresh()
     }
 }
 

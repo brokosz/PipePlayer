@@ -49,18 +49,17 @@ struct RootView: View {
     private func split(_ layout: PracticeLayout, sidebarWidth: CGFloat) -> some View {
         HStack(spacing: 0) {
             if layout.showsSidebar {
-                NavigationStack(path: Binding(
-                    get: { model.sidebarShowsSet && model.state.isSet ? [true] : [] },
-                    set: { model.sidebarShowsSet = !$0.isEmpty }
-                )) {
-                    LibraryScreen(model: model, library: model.library)
-                        .navigationBarTitleDisplayMode(.inline)
-                        .toolbar { if model.hasOpenItem { sidebarButton } }
-                        .navigationDestination(for: Bool.self) { _ in
-                            SetTuneList(model: model, state: model.state, engine: model.state.engine)
-                                .navigationTitle(model.title)
-                                .navigationBarTitleDisplayMode(.inline)
-                                .toolbar { sidebarButton }
+                NavigationStack(path: path(showsOpen: model.sidebarShowsSet && model.state.isSet) { model.sidebarShowsSet = $0 }) {
+                    sidebarLibrary(nil)
+                        .navigationDestination(for: LibraryPlace.self) { place in
+                            switch place {
+                            case .folder(let folder): sidebarLibrary(folder)
+                            case .open:
+                                SetTuneList(model: model, state: model.state, engine: model.state.engine)
+                                    .navigationTitle(model.title)
+                                    .navigationBarTitleDisplayMode(.inline)
+                                    .toolbar { sidebarButton }
+                            }
                         }
                 }
                 .frame(width: sidebarWidth)
@@ -80,6 +79,23 @@ struct RootView: View {
         }
     }
 
+    private func sidebarLibrary(_ folder: URL?) -> some View {
+        LibraryScreen(model: model, library: model.library, folder: folder)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { if model.hasOpenItem { sidebarButton } }
+    }
+
+    /// The folders gone into, then what's open, if that's showing.
+    private func path(showsOpen: Bool, setShowsOpen: @escaping (Bool) -> Void) -> Binding<[LibraryPlace]> {
+        Binding(
+            get: { model.path.map(LibraryPlace.folder) + (showsOpen ? [.open] : []) },
+            set: { places in
+                model.path = places.compactMap { if case .folder(let url) = $0 { url } else { nil } }
+                setShowsOpen(places.contains(.open))
+            }
+        )
+    }
+
     private var sidebarButton: some ToolbarContent {
         ToolbarItem(placement: .topBarLeading) {
             Button {
@@ -91,18 +107,22 @@ struct RootView: View {
     }
 
     private func stack(_ layout: PracticeLayout) -> some View {
-        NavigationStack(path: Binding(
-            get: { model.showsPractice && model.hasOpenItem ? [true] : [] },
-            set: { model.showsPractice = !$0.isEmpty }
-        )) {
-            LibraryScreen(model: model, library: model.library)
-                .safeAreaInset(edge: .bottom) {
-                    if model.hasOpenItem { OpenTuneBar(model: model, engine: model.state.engine) }
-                }
-                .navigationDestination(for: Bool.self) { _ in
-                    PracticeScreen(model: model, state: model.state, engine: model.state.engine, layout: layout)
+        NavigationStack(path: path(showsOpen: model.showsPractice && model.hasOpenItem) { model.showsPractice = $0 }) {
+            stackLibrary(nil)
+                .navigationDestination(for: LibraryPlace.self) { place in
+                    switch place {
+                    case .folder(let folder): stackLibrary(folder)
+                    case .open: PracticeScreen(model: model, state: model.state, engine: model.state.engine, layout: layout)
+                    }
                 }
         }
+    }
+
+    private func stackLibrary(_ folder: URL?) -> some View {
+        LibraryScreen(model: model, library: model.library, folder: folder)
+            .safeAreaInset(edge: .bottom) {
+                if model.hasOpenItem { OpenTuneBar(model: model, engine: model.state.engine) }
+            }
     }
 }
 

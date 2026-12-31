@@ -2,6 +2,22 @@
 
 Things planned but not started.
 
+## Library
+
+The library is on Mac, iPhone and iPad, with folders on all of them (see the
+[design](docs/superpowers/specs/2026-12-30-library-folders-design.md)). Still
+to check: a real iPhone and a Mac changing the same library.
+
+Next, on every version:
+
+- **Tags.** A tune can have several, where it can only be in one folder.
+- **Smart folders.** Saved searches that fill themselves, by tag, type or
+  time signature.
+- **Sorting** by more than name: date added, last played, type, composer.
+- **Sharing** a folder or set with other people, such as a band.
+- **Bringing in tunes already on the Mac.** Finds them and copies them in,
+  without adding each by hand.
+
 ## Homebrew cask
 
 `brew install --cask pipeplayer`.
@@ -24,10 +40,8 @@ Things planned but not started.
 
 Uploaded for TestFlight since 2026-12-30 (see
 [DEVELOPMENT.md](DEVELOPMENT.md#the-mac-app-store-app)). Sandboxed, no
-Sparkle, built from the same code as the GitHub build. Still to check:
-
-- **Switching over.** It shares the GitHub build's bundle ID. Not known yet:
-  whether installing it replaces the GitHub copy in `/Applications`.
+Sparkle, built from the same code as the GitHub build. It shares that build's
+bundle ID, so installing it replaces the GitHub copy in `/Applications`.
 
 Before the App Store:
 

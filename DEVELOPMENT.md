@@ -54,6 +54,25 @@ device, so an iPhone Duo opened mid-tune is only a change of size
 (`PracticeLayout`). iCloud Drive needs a signed build on a real device; in
 the simulator the library stays in the app's own folder.
 
+### The library
+
+Folder rules are in `PipePlayerCore/Library`, shared by every version. The Mac's
+pane is `PipePlayer/Library`; it finds the folder when it's first shown, not at
+launch. Every tab shows the same one, from `MacLibrary.shared`.
+
+A development build can reach your real library, because naming the container
+in `Info.plist` is enough without the sandbox. So `MacLibrary.place` gives
+debug builds, and any bundle ID but `com.brokosz.pipeplayer`, a scratch folder.
+`PIPEPLAYER_LIBRARY` names one of your own:
+
+```bash
+PIPEPLAYER_BUNDLE_ID=com.example.pipeplayer.test ./package_app.sh
+open -n --env PIPEPLAYER_LIBRARY=/tmp/TestLibrary dist/PipePlayer.app
+```
+
+`./package_app.sh` on its own makes a release build with the real ID. That one
+opens your real tunes.
+
 ### The Mac App Store app
 
 The same Mac app, sandboxed and without Sparkle. `iOS/MacApp` wraps the
@@ -61,12 +80,14 @@ The same Mac app, sandboxed and without Sparkle. `iOS/MacApp` wraps the
 `iOS/PipePlayer.xcodeproj` builds it.
 
 ```bash
-scripts/mac_app_store.sh            # archive and check, nothing leaves the Mac
-scripts/mac_app_store.sh --upload   # and send it to App Store Connect
+scripts/app_store.sh mac            # archive and check, nothing leaves the Mac
+scripts/app_store.sh mac --upload   # and send it to App Store Connect
 ```
 
-Its version follows the GitHub release: set both numbers in the project, and
-give every upload a new build number.
+`scripts/app_store.sh ios` does the same for the iPhone and iPad app.
+
+Their versions follow the GitHub release: set both numbers in the project, for
+both apps, and give every upload a new build number.
 `scripts/check_mac_store_bundle.sh` fails an app that has any Sparkle in it
 or isn't sandboxed.
 
@@ -128,17 +149,40 @@ since plugins from other developers bring their editor views into the app.
 (The plugins themselves load out of process, so one that crashes can't take
 PipePlayer with it.)
 
+The iCloud library needs a provisioning profile, embedded in the app:
+`PIPEPLAYER_PROFILE` names a Developer ID one for `com.brokosz.pipeplayer`.
+Without it `package_app.sh` leaves the iCloud entitlements out, because macOS
+won't launch an app that claims them with no profile. That build finds the
+library only if iCloud has already made its folder on this Mac.
+`scripts/check_bundle.sh` fails a Developer ID build without the profile, the
+entitlements or the container's name.
+
 The release workflow needs these secrets:
 
 | Secret | What |
 |---|---|
 | `DEVELOPER_ID_P12` | base64 of the Developer ID Application `.p12` (cert + private key) |
 | `DEVELOPER_ID_P12_PASSWORD` | its export password |
+| `DEVELOPER_ID_PROFILE` | base64 of the Developer ID `.provisionprofile` |
 | `NOTARY_KEY_P8` | App Store Connect API key `.p8`, raw or base64 |
 | `NOTARY_KEY_ID` | that key's ID |
 | `NOTARY_ISSUER_ID` | the team's issuer ID |
 
-A Developer ID cert lasts five years; renew it before it expires.
+The Developer ID cert expires on 2027-12-28; renew it before then. A profile
+lasts 18 years, but only works with the cert it was made for: a new cert needs
+a new profile, and the secrets change together. An app whose profile has
+expired won't launch.
+
+The Mac App Store build's profiles are Xcode's to manage. Archiving needs a
+development one, good for a year and only for Macs on the team's device list.
+On a new Mac, or after a year, build once with these flags (archiving can't
+add the Mac), then use `scripts/app_store.sh mac`:
+
+```bash
+xcodebuild -project iOS/PipePlayer.xcodeproj -scheme "PipePlayer Mac" \
+  -destination "platform=macOS" -derivedDataPath .build/store-mac \
+  -allowProvisioningUpdates -allowProvisioningDeviceRegistration build
+```
 
 ## Format notes
 

@@ -1,5 +1,4 @@
 import Foundation
-import PipePlayerCore
 
 /// Where the library is: the app's iCloud Drive folder ("PipePlayer" in
 /// Files and Finder), or a folder on the device without iCloud.
@@ -61,8 +60,41 @@ package enum LibraryFolder {
     }
 
     /// `name` in `folder`, numbered if it's taken.
-    package static func freeURL(for name: String, in folder: URL) -> URL {
-        let taken = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
-        return folder.appendingPathComponent(SetList.uniqueName(for: name, taken: Set(taken.map { $0.lowercased() })))
+    package static func freeURL(for name: String, in folder: URL, isFolder: Bool = false) -> URL {
+        let taken = takenNames(in: folder)
+        guard isFolder else { return folder.appendingPathComponent(SetList.uniqueName(for: name, taken: taken)) }
+        // Whole: what follows a dot in a folder's name isn't an extension.
+        var free = name, n = 2
+        while taken.contains(free.lowercased()) { free = "\(name) \(n)"; n += 1 }
+        return folder.appendingPathComponent(free, isDirectory: true)
+    }
+
+    /// Lowercased, and counting what iCloud hasn't brought down yet.
+    package static func takenNames(in folder: URL) -> Set<String> {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+        return Set(names.map { name in
+            name.hasPrefix(".") && name.hasSuffix(".icloud") ? String(name.dropFirst().dropLast(".icloud".count)) : name
+        }.map { $0.lowercased() })
+    }
+
+    /// iCloud's stand-in for `url`, when that's all there is.
+    package static func onDisk(_ url: URL) -> URL {
+        let waiting = standIn(for: url)
+        let fm = FileManager.default
+        return !fm.fileExists(atPath: url.path) && fm.fileExists(atPath: waiting.path) ? waiting : url
+    }
+
+    package static func standIn(for url: URL) -> URL {
+        url.deletingLastPathComponent().appendingPathComponent(".\(url.lastPathComponent).icloud")
+    }
+
+    package static func isFolder(_ url: URL) -> Bool {
+        let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey])
+        return values?.isDirectory == true && values?.isPackage != true
+    }
+
+    /// Whether `url` is `folder`, or in it at any depth.
+    package static func isInside(_ url: URL, _ folder: URL) -> Bool {
+        url.resolvingSymlinksInPath().pathComponents.starts(with: folder.resolvingSymlinksInPath().pathComponents)
     }
 }

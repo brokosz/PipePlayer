@@ -55,6 +55,9 @@ package final class AppState: ObservableObject {
     /// newly opened file may take over.
     package var isEmptyTab: Bool { tune == nil && !isSet }
 
+    /// A set with tunes in it that isn't in any file, so it's nowhere but here.
+    package var isUnsavedSet: Bool { currentURL == nil && setList?.entries.isEmpty == false }
+
     /// `addToRecents: false` is for restoring a tab's tune on relaunch —
     /// reopening every restored tab shouldn't reshuffle Open Recent into
     /// whatever order the windows happened to come back in.
@@ -103,6 +106,21 @@ package final class AppState: ObservableObject {
         guard new != (old ?? "") else { return }
         try TuneMetadataEditor.set(field, to: new, old: old, in: url)
         melodyVoices = VoiceAligner.align(try TuneFileLoader.loadVoices(from: url))
+        reloadVoices()
+    }
+
+    /// The library gave the tune at `url` a new title.
+    package func titleChanged(in url: URL) {
+        guard !isSet, currentURL?.isSameFile(as: url) == true else { return }
+        rereadTuneInfo()
+    }
+
+    /// Loads the tune again if its title, composer or type isn't what's in
+    /// its file now.
+    private func rereadTuneInfo() {
+        guard let url = currentURL, let tune = melodyVoices.first?.tune, let loaded = try? TuneFileLoader.loadVoices(from: url),
+              let now = loaded.first?.tune, (now.title, now.composer, now.typeText) != (tune.title, tune.composer, tune.typeText) else { return }
+        melodyVoices = VoiceAligner.align(loaded)
         reloadVoices()
     }
 
@@ -339,11 +357,18 @@ package final class AppState: ObservableObject {
     private func openPack(url: URL, addToRecents: Bool) {
         do {
             let cached = try SetPackage.open(url)
-            resetForSet(try SetList.load(from: cached), url: url, cachedSetURL: cached)
+            resetForSet(try Self.set(inPack: url, cached: cached), url: url, cachedSetURL: cached)
             if addToRecents { recents.add(url) }
         } catch {
             errorMessage = error.localizedDescription
         }
+    }
+
+    /// Named after the pack, which may have been renamed without being opened.
+    private static func set(inPack url: URL, cached: URL) throws -> SetList {
+        var set = try SetList.load(from: cached)
+        set.name = url.deletingPathExtension().lastPathComponent
+        return set
     }
 
     private func resetForSet(_ set: SetList, url: URL?, cachedSetURL: URL? = nil) {
@@ -447,15 +472,7 @@ package final class AppState: ObservableObject {
             if fm.fileExists(atPath: newURL.path), !caseOnly, !newURL.isSameFile(as: oldURL) {
                 throw RenameError.nameTaken(name)
             }
-            if caseOnly {
-                // "msr" → "MSR": a case-insensitive disk sees the same name,
-                // so go by way of a temporary one.
-                let temp = oldURL.deletingLastPathComponent().appendingPathComponent(UUID().uuidString)
-                try fm.moveItem(at: oldURL, to: temp)
-                try fm.moveItem(at: temp, to: newURL)
-            } else {
-                try fm.moveItem(at: oldURL, to: newURL)
-            }
+            try FileAccess.move(oldURL, to: newURL)
             set.name = name
             setList = set
             currentURL = newURL
@@ -465,6 +482,33 @@ package final class AppState: ObservableObject {
             set.name = name
             setList = set
         }
+    }
+
+    /// Whether the open file, or a harmony, is `url` or somewhere in it.
+    package func isUsing(_ url: URL) -> Bool {
+        ([currentURL].compactMap { $0 } + harmonyURLs).contains { $0.moved(from: url, to: url) != nil }
+    }
+
+    /// The library moved or renamed a file or folder. Whatever's open from
+    /// it carries on from the new place.
+    package func fileMoved(from old: URL, to new: URL) {
+        recents.moved(from: old, to: new)
+        let harmonies = harmonies.map { (url: $0.url.moved(from: old, to: new) ?? $0.url, voices: $0.voices) }
+        if harmonies.map(\.url) != self.harmonies.map(\.url) { self.harmonies = harmonies }
+        guard let url = currentURL?.moved(from: old, to: new) else { return }
+        let wasLoose = isSet && !isPack
+        currentURL = url
+        guard isSet else { return }
+        setList?.name = url.deletingPathExtension().lastPathComponent
+        guard wasLoose else { return }
+        // The library wrote this file: a loose set's name is in it, and
+        // moving one to another folder makes it a pack.
+        if isPack, let cached = try? SetPackage.open(url), let set = try? Self.set(inPack: url, cached: cached) {
+            cachedSetURL = cached
+            setList = set
+            reloadSet()
+        }
+        noteVersion()
     }
 
     /// Writes the set and all its tunes and harmonies to a `.pipepack`
@@ -488,9 +532,13 @@ package final class AppState: ObservableObject {
     }
 
     private func writeSet() {
+        let known = fileVersion
+        if known != nil, isSet, let old = currentURL, !FileManager.default.fileExists(atPath: old.path), let now = whereFileWent() {
+            fileMoved(from: old, to: now)
+        }
         guard var set = setList, var url = currentURL else { return }
         var message: String?
-        if let known = fileVersion {
+        if let known {
             if !FileManager.default.fileExists(atPath: url.path) {
                 message = "“\(set.name)” had been deleted or moved somewhere else. It's saved again here, with your change."
             } else if let now = try? FileVersion(of: url), now != known {
@@ -505,6 +553,11 @@ package final class AppState: ObservableObject {
             }
         }
         do {
+            // Its folder may have gone with it.
+            let folder = url.deletingLastPathComponent()
+            if !FileManager.default.fileExists(atPath: folder.path) {
+                try FileAccess.write(folder) { try FileManager.default.createDirectory(at: $0, withIntermediateDirectories: true) }
+            }
             try FileAccess.write(url, options: .forReplacing) { url in
                 if isPack, let cached = cachedSetURL {
                     let saved = try SetPackage.save(set, relativeTo: cached, to: url)
@@ -539,15 +592,38 @@ package final class AppState: ObservableObject {
     private var isReloadWaiting = false
     private var stateWatch: AnyCancellable?
 
+    /// Finds the set's file if it, or its folder, is moved or renamed.
+    private var fileBookmark: Data?
+
     private func noteVersion() {
         fileVersion = currentURL.flatMap { try? FileVersion(of: $0) }
+        fileBookmark = currentURL.flatMap { try? $0.bookmarkData() }
+    }
+
+    /// Where Finder or another device moved the set's file. Nil when it's
+    /// been deleted, which the Trash counts as.
+    private func whereFileWent() -> URL? {
+        var isStale = false
+        guard let fileBookmark, let old = currentURL,
+              let url = try? URL(resolvingBookmarkData: fileBookmark, options: .withoutUI, relativeTo: nil, bookmarkDataIsStale: &isStale),
+              url.pathExtension.lowercased() == old.pathExtension.lowercased(),
+              !url.pathComponents.contains(where: { $0 == ".Trash" || $0 == ".Trashes" }),
+              FileManager.default.fileExists(atPath: url.path) else { return nil }
+        // Without the /private the system puts before /var.
+        return url.resolvingSymlinksInPath()
     }
 
     /// Loads the set again if something else has changed its file, keeping
     /// the place. While it's playing, that waits for a pause. Changes made
-    /// here and not yet saved become a second set (see `writeSet`).
+    /// here and not yet saved become a second set (see `writeSet`). A single
+    /// tune's title, composer and type are looked at again the same way.
     package func checkForOutsideChanges() {
-        guard isSet, let url = currentURL else { return }
+        guard let url = currentURL else { return }
+        guard isSet else {
+            isReloadWaiting = engine.state == .playing
+            if !isReloadWaiting { rereadTuneInfo() }
+            return
+        }
         SetConflict.keepICloudConflicts(of: url)
         guard let now = try? FileVersion(of: url), now != fileVersion else {
             isReloadWaiting = false
@@ -567,7 +643,7 @@ package final class AppState: ObservableObject {
             // look again next time.
             if isPack {
                 let cached = try SetPackage.open(url)
-                setList = try SetList.load(from: cached)
+                setList = try Self.set(inPack: url, cached: cached)
                 cachedSetURL = cached
             } else {
                 setList = try SetList.load(from: url)
