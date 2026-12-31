@@ -121,6 +121,7 @@ final class MacLibrary: ObservableObject {
         library.onWillMove = { url in
             for tab in OpenTabs.shared.all where tab.isUsing(url) { tab.flushPendingSave() }
         }
+        library.onTitleChange = { url in OpenTabs.shared.all.forEach { $0.titleChanged(in: url) } }
         library.onMove = { [weak self] old, new in
             self?.recents.moved(from: old, to: new)
             OpenTabs.shared.all.forEach { $0.fileMoved(from: old, to: new) }

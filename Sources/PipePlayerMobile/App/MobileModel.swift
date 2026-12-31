@@ -228,6 +228,7 @@ final class MobileModel: ObservableObject {
             state.flushPendingSave()
             memory.remember(state)
         }
+        library.onTitleChange = { [weak self] in self?.state.titleChanged(in: $0) }
         library.onMove = { [weak self] old, new in
             guard let self else { return }
             state.fileMoved(from: old, to: new)

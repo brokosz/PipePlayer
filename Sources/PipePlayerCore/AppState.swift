@@ -109,6 +109,21 @@ package final class AppState: ObservableObject {
         reloadVoices()
     }
 
+    /// The library gave the tune at `url` a new title.
+    package func titleChanged(in url: URL) {
+        guard !isSet, currentURL?.isSameFile(as: url) == true else { return }
+        rereadTuneInfo()
+    }
+
+    /// Loads the tune again if its title, composer or type isn't what's in
+    /// its file now.
+    private func rereadTuneInfo() {
+        guard let url = currentURL, let tune = melodyVoices.first?.tune, let loaded = try? TuneFileLoader.loadVoices(from: url),
+              let now = loaded.first?.tune, (now.title, now.composer, now.typeText) != (tune.title, tune.composer, tune.typeText) else { return }
+        melodyVoices = VoiceAligner.align(loaded)
+        reloadVoices()
+    }
+
     // MARK: - Harmony
 
     /// The tune's own voices, before any added harmony.
@@ -600,9 +615,15 @@ package final class AppState: ObservableObject {
 
     /// Loads the set again if something else has changed its file, keeping
     /// the place. While it's playing, that waits for a pause. Changes made
-    /// here and not yet saved become a second set (see `writeSet`).
+    /// here and not yet saved become a second set (see `writeSet`). A single
+    /// tune's title, composer and type are looked at again the same way.
     package func checkForOutsideChanges() {
-        guard isSet, let url = currentURL else { return }
+        guard let url = currentURL else { return }
+        guard isSet else {
+            isReloadWaiting = engine.state == .playing
+            if !isReloadWaiting { rereadTuneInfo() }
+            return
+        }
         SetConflict.keepICloudConflicts(of: url)
         guard let now = try? FileVersion(of: url), now != fileVersion else {
             isReloadWaiting = false

@@ -50,11 +50,11 @@ struct MovedFileTests {
         let spelled = URL(fileURLWithPath: "/private" + file("Reels/Reel.abc").path)
         try #require(root.path.hasPrefix("/var/"))
         state.open(url: spelled)
-        try library.rename(file("Reels/Reel.abc"), to: "Reel 2")
-        #expect(state.currentURL?.path == file("Reels/Reel 2.abc").path)
+        try library.move([file("Reels/Reel.abc")], to: library.createFolder(named: "Slow", in: file("Reels")))
+        #expect(state.currentURL?.path == file("Reels/Slow/Reel.abc").path)
         try library.rename(file("Reels"), to: "Old")
-        #expect(state.currentURL?.path == file("Old/Reel 2.abc").path)
-        #expect(recents.urls.map(\.lastPathComponent) == ["Reel 2.abc"])
+        #expect(state.currentURL?.path == file("Old/Slow/Reel.abc").path)
+        #expect(recents.urls.map(\.lastPathComponent) == ["Reel.abc"])
     }
 
     @Test func aFileSomewhereElseIsLeftAlone() throws {

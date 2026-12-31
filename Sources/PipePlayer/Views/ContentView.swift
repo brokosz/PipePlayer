@@ -263,7 +263,10 @@ struct ContentView: View {
                         text: tune.title,
                         font: .title2.bold(),
                         help: "Click to change the title in the tune's file",
-                        commit: { try appState.setTuneInfo(.title, to: $0) },
+                        commit: {
+                            try appState.setTuneInfo(.title, to: $0)
+                            library.refresh()
+                        },
                         onError: { appState.errorMessage = $0 }
                     )
                     HStack(spacing: 6) {

@@ -61,6 +61,15 @@ package enum TuneMetadataEditor {
         }
     }
 
+    /// An ABC file can be a whole book of tunes, which can't be edited.
+    package static func holdsSeveralTunes(_ url: URL) -> Bool {
+        guard url.pathExtension.lowercased() == "abc", let data = try? Data(contentsOf: url),
+              let text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) else { return false }
+        return holdsSeveralTunes(Lines(text))
+    }
+
+    private static func holdsSeveralTunes(_ lines: Lines) -> Bool { lines.filter { $0.hasPrefix("X:") }.count > 1 }
+
     // MARK: - BWW / BMW
 
     package static func bww(_ text: String, field: Field, value: String?) throws -> String {
@@ -112,7 +121,7 @@ package enum TuneMetadataEditor {
 
     package static func abc(_ text: String, field: Field, value: String?) throws -> String {
         var lines = Lines(text)
-        guard lines.filter({ $0.hasPrefix("X:") }).count <= 1 else { throw EditError.severalTunes }
+        guard !holdsSeveralTunes(lines) else { throw EditError.severalTunes }
         let headerEnd = lines.firstIndex { $0.hasPrefix("K:") } ?? lines.count
         let key: String
         switch field {

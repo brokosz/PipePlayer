@@ -69,33 +69,33 @@ struct LibraryFolderTests {
 
     @Test func badNamesAreRefused() throws {
         let root = try scratchFolder()
-        let tune = root.appendingPathComponent("Reel.abc")
-        try writeTune("x", to: tune)
+        let folder = root.appendingPathComponent("Reels")
+        try fm.createDirectory(at: folder, withIntermediateDirectories: true)
         let library = Library(root: root)
         for name in ["a/b", "a:b", ".hidden"] {
             #expect(throws: Library.LibraryError.badCharacters) { try library.createFolder(named: name, in: root) }
-            #expect(throws: Library.LibraryError.badCharacters) { try library.rename(tune, to: name) }
+            #expect(throws: Library.LibraryError.badCharacters) { try library.rename(folder, to: name) }
         }
-        #expect(throws: Library.LibraryError.emptyName) { try library.rename(tune, to: "  ") }
-        #expect(try names(in: root) == ["Reel.abc"])
+        #expect(throws: Library.LibraryError.emptyName) { try library.rename(folder, to: "  ") }
+        #expect(try names(in: root) == ["Reels"])
     }
 
     @Test func renamingToATakenNameIsRefused() throws {
         let root = try scratchFolder()
-        try writeTune("one", to: root.appendingPathComponent("Reel.abc"))
-        try writeTune("two", to: root.appendingPathComponent("Jig.abc"))
+        try writeTune("one", to: root.appendingPathComponent("Reel/1.abc"))
+        try writeTune("two", to: root.appendingPathComponent("Jig/1.abc"))
         let library = Library(root: root)
-        #expect(throws: Library.LibraryError.nameTaken("reel")) { try library.rename(root.appendingPathComponent("Jig.abc"), to: "reel") }
-        #expect(try title(root.appendingPathComponent("Reel.abc")) == "one")
-        #expect(try title(root.appendingPathComponent("Jig.abc")) == "two")
+        #expect(throws: Library.LibraryError.nameTaken("reel")) { try library.rename(root.appendingPathComponent("Jig"), to: "reel") }
+        #expect(try title(root.appendingPathComponent("Reel/1.abc")) == "one")
+        #expect(try title(root.appendingPathComponent("Jig/1.abc")) == "two")
     }
 
     @Test func renamingOnlyTheCaseWorks() throws {
         let root = try scratchFolder()
-        try writeTune("x", to: root.appendingPathComponent("msr.abc"))
+        try writeTune("x", to: root.appendingPathComponent("msr/x.abc"))
         let library = Library(root: root)
-        #expect(try library.rename(root.appendingPathComponent("msr.abc"), to: "MSR").lastPathComponent == "MSR.abc")
-        #expect(try names(in: root) == ["MSR.abc"])
+        #expect(try library.rename(root.appendingPathComponent("msr"), to: "MSR").lastPathComponent == "MSR")
+        #expect(try names(in: root) == ["MSR"])
     }
 
     @Test func aRenamedSetOpensUnderItsNewName() throws {
@@ -189,8 +189,10 @@ struct LibraryFolderTests {
         library.onMove = { log.append("\($0.lastPathComponent) to \($1.deletingLastPathComponent().lastPathComponent)/\($1.lastPathComponent)") }
         let folder = try library.createFolder(named: "Reels", in: root)
         let moved = try library.move([tune], to: folder)
-        _ = try library.rename(moved[0], to: "Jig")
-        #expect(log == ["will Reel.abc", "Reel.abc to Reels/Reel.abc", "will Reel.abc", "Reel.abc to Reels/Jig.abc"])
+        _ = try library.rename(folder, to: "Jigs")
+        #expect(moved.map(\.lastPathComponent) == ["Reel.abc"])
+        #expect(log.prefix(2) == ["will Reel.abc", "Reel.abc to Reels/Reel.abc"])
+        #expect(log.dropFirst(2).first == "will Reels" && log.last?.hasSuffix("/Jigs") == true && log.count == 4)
     }
 
     @Test func aLooseSetBecomesAPackBeforeItMoves() throws {

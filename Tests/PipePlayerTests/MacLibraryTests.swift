@@ -214,6 +214,7 @@ struct MacLibraryTests {
         #expect(mac.rows(Set(all.filter { $0.name == "Air" }.map(\.id))).count == 1)
         mac.selection = [mac.groups[0].rows[0].id]
         mac.rename(file("Air.abc"), to: "Lament")
+        await mac.library?.titlesRead()
         #expect(mac.rows(mac.selection).map(\.name) == ["Lament"])
         mac.enter(file("Reels"))
         #expect(names.first == ["Tunes and Sets", "Reel"])

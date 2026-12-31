@@ -3,7 +3,8 @@ import Foundation
 package struct LibraryEntry: Identifiable, Equatable {
     package enum Kind { case tune, set }
     package var url: URL
-    /// The file's name, without its extension.
+    /// A tune's title. The file's name, without its extension, for a set,
+    /// and for a tune until its title has been read, or if it hasn't one.
     package var name: String
     /// The subfolder it's in, or nil at the top.
     package var folder: String?
@@ -11,6 +12,7 @@ package struct LibraryEntry: Identifiable, Equatable {
     /// False while iCloud still has to bring it down.
     package var isDownloaded: Bool
     package var id: String { url.path }
+    package var fileName: String { url.deletingPathExtension().lastPathComponent }
 }
 
 package struct LibrarySubfolder: Identifiable, Equatable {
@@ -27,6 +29,8 @@ package final class Library: ObservableObject {
     @Published package private(set) var folders: [LibrarySubfolder] = []
     /// Before a file or folder moves, to save what's waiting to be saved.
     package var onWillMove: ((_ url: URL) -> Void)?
+    /// A tune was given a new title here.
+    package var onTitleChange: ((_ url: URL) -> Void)?
     /// Once for each file or folder moved or renamed.
     package var onMove: ((_ old: URL, _ new: URL) -> Void)?
 
@@ -39,17 +43,80 @@ package final class Library: ObservableObject {
 
     package func refresh() {
         let found = Self.scan(root)
-        if found.items != items { items = found.items }
+        let named = self.named(found.items)
+        if named != items { items = named }
         if found.folders != folders { folders = found.folders }
+        unread = found.stamps
+        readTitles()
     }
 
-    private static func scan(_ root: URL) -> (items: [LibraryEntry], folders: [LibrarySubfolder]) {
-        let keys: [URLResourceKey] = [.isRegularFileKey, .isDirectoryKey, .isPackageKey, .ubiquitousItemDownloadingStatusKey]
+    // MARK: - Titles
+
+    /// Tells whether a file has changed since its title was read.
+    private struct Stamp: Equatable, Sendable {
+        var date: Date?
+        var size: Int?
+    }
+
+    /// By the file's path. A nil title is one that isn't there.
+    private var titles: [String: (stamp: Stamp, title: String?)] = [:]
+    /// What was in the library's tunes at the last look, by path.
+    private var unread: [String: Stamp] = [:]
+    private var reading: Task<Void, Never>?
+
+    /// In the background: a big library takes a moment the first time.
+    private func readTitles() {
+        guard reading == nil else { return }
+        reading = Task { [weak self] in
+            while let batch = self?.nextUnread(), !batch.isEmpty {
+                let read = await Task.detached(priority: .userInitiated) {
+                    batch.map { (path: $0.key, stamp: $0.value, title: Self.title(of: URL(fileURLWithPath: $0.key))) }
+                }.value
+                self?.keep(read)
+            }
+            self?.reading = nil
+        }
+    }
+
+    private func nextUnread() -> [String: Stamp] {
+        unread = unread.filter { titles[$0.key]?.stamp != $0.value }
+        return unread
+    }
+
+    private func keep(_ read: [(path: String, stamp: Stamp, title: String?)]) {
+        for tune in read { titles[tune.path] = (tune.stamp, tune.title) }
+        let named = self.named(items)
+        if named != items { items = named }
+    }
+
+    /// Once every title there is to read has been.
+    package func titlesRead() async {
+        while let reading { await reading.value }
+    }
+
+    private func named(_ items: [LibraryEntry]) -> [LibraryEntry] {
+        items.map { item in
+            var item = item
+            if item.kind == .tune { item.name = titles[item.url.path]?.title ?? item.fileName }
+            return item
+        }.sorted { Self.inOrder(($0.name, $0.url), ($1.name, $1.url)) }
+    }
+
+    /// Nil for a file with no title, or with several tunes, each its own.
+    nonisolated private static func title(of url: URL) -> String? {
+        guard let title = try? TuneFileLoader.load(from: url).title.trimmingCharacters(in: .whitespacesAndNewlines),
+              !title.isEmpty, title != "Untitled", !TuneMetadataEditor.holdsSeveralTunes(url) else { return nil }
+        return title
+    }
+
+    private static func scan(_ root: URL) -> (items: [LibraryEntry], folders: [LibrarySubfolder], stamps: [String: Stamp]) {
+        let keys: [URLResourceKey] = [.contentModificationDateKey, .fileSizeKey, .isRegularFileKey, .isDirectoryKey, .isPackageKey, .ubiquitousItemDownloadingStatusKey]
         // Hidden files too: iCloud's stand-ins are ".Reel.bww.icloud".
-        guard let files = FileManager.default.enumerator(at: root, includingPropertiesForKeys: keys, options: .skipsPackageDescendants) else { return ([], []) }
+        guard let files = FileManager.default.enumerator(at: root, includingPropertiesForKeys: keys, options: .skipsPackageDescendants) else { return ([], [], [:]) }
         let base = root.resolvingSymlinksInPath().pathComponents
         var found: [LibraryEntry] = []
         var folders: [LibrarySubfolder] = []
+        var stamps: [String: Stamp] = [:]
         for case let item as URL in files {
             let file = LibraryFolder.respelled(item, under: root)
             var url = file
@@ -78,18 +145,25 @@ package final class Library: ObservableObject {
             // One that's been made into a pack (see `Importer`) is that pack.
             if ext == SetList.fileExtension,
                FileManager.default.fileExists(atPath: url.deletingPathExtension().appendingPathExtension(SetPackage.fileExtension).path) { continue }
+            let isSet = Self.isSet(url)
+            if isDownloaded, !isSet { stamps[url.path] = Stamp(date: values?.contentModificationDate, size: values?.fileSize) }
             let folders = url.deletingLastPathComponent().resolvingSymlinksInPath().pathComponents.dropFirst(base.count)
             found.append(LibraryEntry(
                 url: url, name: url.deletingPathExtension().lastPathComponent,
                 folder: folders.isEmpty ? nil : folders.joined(separator: " / "),
-                kind: ext == SetPackage.fileExtension || ext == SetList.fileExtension ? .set : .tune,
+                kind: isSet ? .set : .tune,
                 isDownloaded: isDownloaded
             ))
         }
         return (
-            found.sorted { inOrder(($0.name, $0.url), ($1.name, $1.url)) },
-            folders.sorted { inOrder(($0.name, $0.url), ($1.name, $1.url)) }
+            found,
+            folders.sorted { inOrder(($0.name, $0.url), ($1.name, $1.url)) },
+            stamps
         )
+    }
+
+    private static func isSet(_ url: URL) -> Bool {
+        [SetList.fileExtension, SetPackage.fileExtension].contains(url.pathExtension.lowercased())
     }
 
     private static func inOrder(_ a: (name: String, url: URL), _ b: (name: String, url: URL)) -> Bool {
@@ -157,7 +231,7 @@ package final class Library: ObservableObject {
 
     package enum LibraryError: LocalizedError, Equatable {
         case emptyName, badCharacters
-        case nameTaken(String), intoItself(String), locked(String)
+        case nameTaken(String), intoItself(String), locked(String), notDownloaded(String)
 
         package var errorDescription: String? {
             switch self {
@@ -166,6 +240,7 @@ package final class Library: ObservableObject {
             case .nameTaken(let name): return "There's already something called “\(name)” in this folder."
             case .intoItself(let name): return "“\(name)” can't go inside itself."
             case .locked(let name): return "“\(name)” is locked. Unlock it to rename it."
+            case .notDownloaded(let name): return "“\(name)” is still coming from iCloud."
             }
         }
     }
@@ -185,11 +260,13 @@ package final class Library: ObservableObject {
         return url
     }
 
-    /// Renames a folder, or a tune's or set's file, which keeps its extension.
+    /// Gives a tune a new title, leaving its file where it is, or renames a
+    /// folder or a set's file. Returns where it is now.
     @discardableResult
     package func rename(_ url: URL, to newName: String) throws -> URL {
-        let name = try Self.checked(newName)
         let isFolder = LibraryFolder.isFolder(url)
+        if !isFolder, !Self.isSet(url), try retitle(url, to: newName) { return url }
+        let name = try Self.checked(newName)
         let folder = url.deletingLastPathComponent()
         let new = folder.appendingPathComponent(isFolder ? name : "\(name).\(url.pathExtension)")
         guard new.lastPathComponent != url.lastPathComponent else { return url }
@@ -204,6 +281,22 @@ package final class Library: ObservableObject {
             try FileAccess.write(new, options: .forReplacing) { try set.write(to: $0) }
         }
         return new
+    }
+
+    /// False if there's no one title in the file to change.
+    private func retitle(_ url: URL, to newTitle: String) throws -> Bool {
+        let title = newTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !title.isEmpty else { throw LibraryError.emptyName }
+        let status = try? url.resourceValues(forKeys: [.ubiquitousItemDownloadingStatusKey]).ubiquitousItemDownloadingStatus
+        guard LibraryFolder.onDisk(url).path == url.path, status != .notDownloaded else {
+            throw LibraryError.notDownloaded(url.deletingPathExtension().lastPathComponent)
+        }
+        guard let old = try? TuneFileLoader.load(from: url).title, !TuneMetadataEditor.holdsSeveralTunes(url) else { return false }
+        guard old != title else { return true }
+        try FileAccess.write(url, options: .forReplacing) { try TuneMetadataEditor.set(.title, to: title, old: old, in: $0) }
+        refresh()
+        onTitleChange?(url)
+        return true
     }
 
     /// Moves folders, tunes and sets into `folder`, numbered where the
@@ -234,6 +327,10 @@ package final class Library: ObservableObject {
     private func relocate(_ url: URL, to new: URL, then finish: () throws -> Void = {}) throws {
         onWillMove?(url)
         try FileAccess.move(url, to: new)
+        for (path, read) in titles where path == url.path || path.hasPrefix(url.path + "/") {
+            titles[path] = nil
+            titles[new.path + path.dropFirst(url.path.count)] = read
+        }
         defer { onMove?(url, new) }
         try finish()
     }
@@ -276,10 +373,13 @@ package final class Library: ObservableObject {
         }
     }
 
+    /// By title, or by the file's name.
     package func matching(_ search: String) -> [LibraryEntry] {
         let words = search.trimmingCharacters(in: .whitespaces)
         guard !words.isEmpty else { return items }
-        return items.filter { $0.name.range(of: words, options: [.caseInsensitive, .diacriticInsensitive]) != nil }
+        return items.filter { item in
+            [item.name, item.fileName].contains { $0.range(of: words, options: [.caseInsensitive, .diacriticInsensitive]) != nil }
+        }
     }
 
     /// Deletes a tune, a set, or a folder and everything in it.

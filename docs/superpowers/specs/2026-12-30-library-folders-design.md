@@ -32,8 +32,10 @@ How it looks on the Mac:
 
 - Folders are real folders, nested as deep as you like. Finder and Files show
   the same ones.
-- New, rename, move and delete, for folders, tunes and sets. **(mine:** renaming
-  a tune here renames its file, not the title written in it.)
+- New, rename, move and delete, for folders, tunes and sets. Tunes are
+  listed by the title written in them, and renaming one changes that and not
+  its file's name **(Brad's pick)**. A tune with no title, or an ABC file of
+  several, goes by its file's name.
 - Folders sort first, then tunes and sets by name. An empty folder shows.
 - Search looks through every folder and says which one each result is in.
 - New sets and added files go into the folder you're looking at. A file whose
