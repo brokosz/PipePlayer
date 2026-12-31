@@ -18,6 +18,7 @@
 - Every library write goes through `FileAccess`.
 - Originals outside the library are never changed.
 - Tests: `swift test --no-parallel`. Test copies of the app use another bundle ID and never replace `/Applications/PipePlayer.app`.
+- An ad-hoc or test build can reach the real iCloud library. It must use a scratch folder: set by the `PIPEPLAYER_LIBRARY` environment variable, and by default for any bundle ID but `com.brokosz.pipeplayer`. Nothing in this plan is tried on real tunes.
 - Making a provisioning profile, adding a GitHub secret, pushing, uploading and releasing each need Brad's yes.
 
 ## Review Focus
@@ -130,9 +131,9 @@
 
 **Interfaces:**
 - Consumes: Tasks 2 and 3, `TuneOpener.open(_:from:newTab:)`, `OpenTabs.shared`
-- Produces: `@MainActor final class MacLibrary: ObservableObject { static let shared; enum Status { case looking, ready(Library), iCloudOff, unavailable } ; @Published var status; func start(find: @escaping @Sendable () -> URL?) }`. `find` is replaced in tests.
+- Produces: `@MainActor final class MacLibrary: ObservableObject { static let shared; enum Status { case looking, ready(Library), iCloudOff } ; @Published var status; func start(find: @escaping @Sendable () -> URL?) }`. `find` is replaced in tests.
 
-- [ ] Write failing tests: `everyOpenTabIsToldOfAMove`, `deletingClosesTheTabsUsingIt`, `withoutICloudTheWindowSaysHowToTurnItOn`, `aBuildWithoutTheEntitlementSaysTheLibraryIsNotAvailable`.
+- [ ] Write failing tests: `everyOpenTabIsToldOfAMove`, `deletingClosesTheTabsUsingIt`, `withoutICloudTheWindowSaysHowToTurnItOn`, `aTestCopyNeverUsesTheRealLibrary`.
 - [ ] Implement `MacLibrary`, then the window: a `Window` scene "Library" opened by File → Library (⇧⌘L), folders on the left with All Tunes and Sets and Recent above them, the list on the right, and search.
 - [ ] Double-click and Return open by `TuneOpener`'s rules. Right-click has Open, Rename, Move to…, Show in Finder and Delete, which goes to the Trash.
 - [ ] Drags: from Finder copies in, within the window moves, out to a set in the player adds the tune.
@@ -141,10 +142,9 @@
 
 ### Task 6: iCloud in both Mac builds
 
-Done in its own session, on its own branch: the entitlements, the Developer ID
-profile and secret, the bundle checks, and proof that both builds reach the
-folder and that Sparkle still updates. Merge that branch before Task 7. If it
-finds the GitHub build can't use the folder, stop and rethink Task 5.
+Done in its own session, on `claude/mac-icloud-signing-96166c`. Merge that
+branch before Task 5. Still unproved: the release workflow and notarization
+with the profile, and macOS older than 27.3.
 
 ### Task 7: Docs and the whole thing
 

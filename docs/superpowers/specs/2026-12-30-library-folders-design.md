@@ -92,13 +92,16 @@ other devices can't be watched for.
 
 - **Mac App Store build:** the entitlement goes in the Xcode target, and Xcode
   manages the profile.
-- **GitHub build:** needs a Developer ID provisioning profile for
-  `com.brokosz.pipeplayer`, embedded by `package_app.sh` and held as a GitHub
-  secret for releases. Brad has to approve making it. Ad-hoc local builds have
-  no profile, so the library there says it isn't available.
+- **GitHub build:** a Developer ID provisioning profile, embedded by
+  `package_app.sh` and held as the `DEVELOPER_ID_PROFILE` secret for releases.
 
-First task: prove a Developer ID build can read and write the folder, and that
-Sparkle still updates to it from 1.12.0. If it can't, stop and come back.
+Proved on macOS 27.3 (2026-12-30): both builds read and write the folder, and
+1.11.0 updates through Sparkle to a build with the profile.
+
+An unsandboxed build that names the container in its `Info.plist` gets the real
+folder even without a profile. So "no profile" doesn't mean "no library", and a
+development build could change real tunes: development and test copies use a
+folder of their own unless told otherwise.
 
 ## Code
 

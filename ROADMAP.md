@@ -40,10 +40,8 @@ After that, on every version:
 
 Uploaded for TestFlight since 2026-12-30 (see
 [DEVELOPMENT.md](DEVELOPMENT.md#the-mac-app-store-app)). Sandboxed, no
-Sparkle, built from the same code as the GitHub build. Still to check:
-
-- **Switching over.** It shares the GitHub build's bundle ID. Not known yet:
-  whether installing it replaces the GitHub copy in `/Applications`.
+Sparkle, built from the same code as the GitHub build. It shares that build's
+bundle ID, so installing it replaces the GitHub copy in `/Applications`.
 
 Before the App Store:
 
