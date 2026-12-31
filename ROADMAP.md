@@ -4,11 +4,11 @@ Things planned but not started.
 
 ## Library
 
-Next: a library window on the Mac sharing the iPhone and iPad's iCloud
-library, and folders on every version (see the
-[design](docs/superpowers/specs/2026-12-30-library-folders-design.md)).
+The library is on Mac, iPhone and iPad, with folders on all of them (see the
+[design](docs/superpowers/specs/2026-12-30-library-folders-design.md)). Still
+to check: a real iPhone and a Mac changing the same library.
 
-After that, on every version:
+Next, on every version:
 
 - **Tags.** A tune can have several, where it can only be in one folder.
 - **Smart folders.** Saved searches that fill themselves, by tag, type or

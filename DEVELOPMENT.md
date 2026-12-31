@@ -54,6 +54,25 @@ device, so an iPhone Duo opened mid-tune is only a change of size
 (`PracticeLayout`). iCloud Drive needs a signed build on a real device; in
 the simulator the library stays in the app's own folder.
 
+### The library
+
+Folder rules are in `PipePlayerCore/Library`, shared by every version. The Mac
+window is `PipePlayer/Library`; it finds the folder when it's opened, not at
+launch.
+
+A development build can reach your real library, because naming the container
+in `Info.plist` is enough without the sandbox. So `MacLibrary.place` gives
+debug builds, and any bundle ID but `com.brokosz.pipeplayer`, a scratch folder.
+`PIPEPLAYER_LIBRARY` names one of your own:
+
+```bash
+PIPEPLAYER_BUNDLE_ID=com.example.pipeplayer.test ./package_app.sh
+open -n --env PIPEPLAYER_LIBRARY=/tmp/TestLibrary dist/PipePlayer.app
+```
+
+`./package_app.sh` on its own makes a release build with the real ID. That one
+opens your real tunes.
+
 ### The Mac App Store app
 
 The same Mac app, sandboxed and without Sparkle. `iOS/MacApp` wraps the
@@ -131,9 +150,10 @@ PipePlayer with it.)
 The iCloud library needs a provisioning profile, embedded in the app:
 `PIPEPLAYER_PROFILE` names a Developer ID one for `com.brokosz.pipeplayer`.
 Without it `package_app.sh` leaves the iCloud entitlements out, because macOS
-won't launch an app that claims them with no profile; the library isn't
-available in that build. `scripts/check_bundle.sh` fails a Developer ID build
-without the profile, the entitlements or the container's name.
+won't launch an app that claims them with no profile. That build finds the
+library only if iCloud has already made its folder on this Mac.
+`scripts/check_bundle.sh` fails a Developer ID build without the profile, the
+entitlements or the container's name.
 
 The release workflow needs these secrets:
 

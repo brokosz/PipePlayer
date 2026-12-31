@@ -23,6 +23,8 @@ a transcription for mistakes, or send someone a recording.
 - Plays ornaments from a reference table of what pipers actually play:
   doublings, throws, grips, taorluath, birls, strikes, crunluath
 - One tab per tune. Starting playback in one tab stops the others
+- A library in iCloud Drive that your Mac, iPhone and iPad share, with
+  folders
 - Play, pause, seek, tempo, volume, and an optional drone
 - Loop the whole tune or a single part, for drilling it or playing along
 - A metronome that follows the tune: its meter, tempo, pickups and sets,
@@ -79,6 +81,10 @@ Open a tune (**File → Open…** or drag it onto the window) and press play.
   the right half of the window (**Add as Harmony**), or use **File → Add
   Harmony…**. It follows the tune's tempo and repeats, and gets its own mute
   checkbox. Right-click that checkbox to remove it
+- **File → Library** (⇧⌘L) shows the tunes and sets you keep in iCloud
+  Drive. Drag files or whole folders in to copy them there, and drag tunes
+  between folders. **File → Add to Library** copies in the one that's open.
+  Files you open from anywhere else stay where they are
 - Tabs come back after you quit, with the same tempo, muted voices and
   added harmonies
 - The export button (⬆) saves what you're hearing as an audio file
@@ -92,7 +98,10 @@ App Store yet; for now you can build it yourself with Xcode (see
 - Plays the same tunes and sets, with the same sound, part loops, tempo,
   drone, metronome, harmonies and export
 - Your tunes live in the PipePlayer folder in iCloud Drive, or on the
-  device if you'd rather. A set you change in one place changes in the other
+  device if you'd rather. It's the same library as the Mac's: a set you
+  change in one place changes in the other
+- Folders, as deep as you like. Touch and hold a tune, set or folder to
+  rename, move or delete it
 - Keeps playing with the screen locked, and stops for a phone call
 - Add a SoundFont (`.sf2`) of your own under Sound. Added ones stay on that
   device
@@ -101,8 +110,10 @@ App Store yet; for now you can build it yourself with Xcode (see
 ## Privacy
 
 PipePlayer collects nothing. No account, no analytics. Its only network
-request is the update check, which reads the release feed on GitHub. It remembers your recent files and open tabs between launches,
-stored locally on your Mac.
+request is the update check, which reads the release feed on GitHub. If you
+use the library, its files are in your own iCloud Drive, which Apple syncs
+between your devices. It remembers your recent files and open tabs between
+launches, stored locally on your Mac.
 
 ## Support
 
