@@ -53,7 +53,9 @@ if grep -q '^Authority=Developer ID Application' <<< "$SIGNATURE"; then
   [ "$(value "$TMP/profile.plist" ProvisionsAllDevices)" = "true" ] || fail "not a Developer ID provisioning profile"
   [ "$(value "$TMP/profile.plist" 'Entitlements.com\.apple\.application-identifier')" = "$APP_ID" ] || fail "the provisioning profile is for another app"
   for key in icloud ubiquity; do
-    items "$TMP/profile.plist" "Entitlements.com\\.apple\\.developer\\.${key}-container-identifiers" | grep -qF "\"${CONTAINER}\"" || fail "the provisioning profile doesn't allow ${key} container ${CONTAINER}"
+    # As XML: macOS 15's plutil may give no JSON from a file with dates and data in it.
+    ALLOWED="$(plutil -extract "Entitlements.com\\.apple\\.developer\\.${key}-container-identifiers" xml1 -o - "$TMP/profile.plist" 2>&1 || true)"
+    grep -qF "<string>${CONTAINER}</string>" <<< "$ALLOWED" || fail "the provisioning profile doesn't allow ${key} container ${CONTAINER}, only: ${ALLOWED}"
   done
   # ISO dates sort as text.
   [[ "$(value "$TMP/profile.plist" ExpirationDate)" > "$(date -u +%Y-%m-%dT%H:%M:%SZ)" ]] || fail "the provisioning profile has expired"
