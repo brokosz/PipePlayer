@@ -1,7 +1,6 @@
 import Foundation
-import PipePlayerCore
 
-package struct LibraryItem: Identifiable, Equatable {
+package struct LibraryEntry: Identifiable, Equatable {
     package enum Kind { case tune, set }
     package var url: URL
     /// The file's name, without its extension.
@@ -18,7 +17,7 @@ package struct LibraryItem: Identifiable, Equatable {
 @MainActor
 package final class Library: ObservableObject {
     package let root: URL
-    @Published package private(set) var items: [LibraryItem] = []
+    @Published package private(set) var items: [LibraryEntry] = []
 
     package init(root: URL) {
         self.root = root
@@ -32,12 +31,12 @@ package final class Library: ObservableObject {
         if found != items { items = found }
     }
 
-    private static func scan(_ root: URL) -> [LibraryItem] {
+    private static func scan(_ root: URL) -> [LibraryEntry] {
         let keys: [URLResourceKey] = [.isRegularFileKey, .ubiquitousItemDownloadingStatusKey]
         // Hidden files too: iCloud's stand-ins are ".Reel.bww.icloud".
         guard let files = FileManager.default.enumerator(at: root, includingPropertiesForKeys: keys, options: .skipsPackageDescendants) else { return [] }
         let base = root.resolvingSymlinksInPath().pathComponents
-        var found: [LibraryItem] = []
+        var found: [LibraryEntry] = []
         for case let item as URL in files {
             let file = LibraryFolder.respelled(item, under: root)
             var url = file
@@ -60,7 +59,7 @@ package final class Library: ObservableObject {
             if ext == SetList.fileExtension,
                FileManager.default.fileExists(atPath: url.deletingPathExtension().appendingPathExtension(SetPackage.fileExtension).path) { continue }
             let folders = url.deletingLastPathComponent().resolvingSymlinksInPath().pathComponents.dropFirst(base.count)
-            found.append(LibraryItem(
+            found.append(LibraryEntry(
                 url: url, name: url.deletingPathExtension().lastPathComponent,
                 folder: folders.isEmpty ? nil : folders.joined(separator: " / "),
                 kind: ext == SetPackage.fileExtension || ext == SetList.fileExtension ? .set : .tune,
@@ -73,13 +72,13 @@ package final class Library: ObservableObject {
         }
     }
 
-    package func matching(_ search: String) -> [LibraryItem] {
+    package func matching(_ search: String) -> [LibraryEntry] {
         let words = search.trimmingCharacters(in: .whitespaces)
         guard !words.isEmpty else { return items }
         return items.filter { $0.name.range(of: words, options: [.caseInsensitive, .diacriticInsensitive]) != nil }
     }
 
-    package func delete(_ item: LibraryItem) throws {
+    package func delete(_ item: LibraryEntry) throws {
         try FileAccess.write(item.url, options: .forDeleting) { try FileManager.default.removeItem(at: $0) }
         refresh()
     }

@@ -70,7 +70,7 @@ final class MobileModel: ObservableObject {
         showsPractice = true
     }
 
-    func open(_ item: LibraryItem) {
+    func open(_ item: LibraryEntry) {
         guard item.isDownloaded else {
             message = "“\(item.name)” is still coming from iCloud."
             return
@@ -125,7 +125,7 @@ final class MobileModel: ObservableObject {
         }
     }
 
-    func delete(_ item: LibraryItem) {
+    func delete(_ item: LibraryEntry) {
         attempt {
             if state.currentURL?.path == item.url.path { close() }
             try library.delete(item)

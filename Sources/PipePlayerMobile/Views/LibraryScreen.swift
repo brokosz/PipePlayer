@@ -19,10 +19,10 @@ struct LibraryScreen: View {
     @ObservedObject private var recents = RecentTunes.shared
     @State private var search = ""
     @State private var isImporting = false
-    @State private var deleting: LibraryItem?
+    @State private var deleting: LibraryEntry?
     @ScaledMetric private var iconWidth = 24.0
 
-    private var recentItems: [LibraryItem] {
+    private var recentItems: [LibraryEntry] {
         recents.urls.prefix(5).compactMap { url in library.items.first { $0.url.isSameFile(as: url) } }
     }
 
@@ -80,7 +80,7 @@ struct LibraryScreen: View {
         }
     }
 
-    private func row(_ item: LibraryItem) -> some View {
+    private func row(_ item: LibraryEntry) -> some View {
         let isOpen = model.state.currentURL?.path == item.url.path
         return Button { model.open(item) } label: {
             HStack(spacing: 12) {

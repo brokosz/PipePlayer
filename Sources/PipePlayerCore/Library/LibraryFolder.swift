@@ -1,5 +1,4 @@
 import Foundation
-import PipePlayerCore
 
 /// Where the library is: the app's iCloud Drive folder ("PipePlayer" in
 /// Files and Finder), or a folder on the device without iCloud.

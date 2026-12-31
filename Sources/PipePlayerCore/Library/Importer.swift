@@ -1,5 +1,4 @@
 import Foundation
-import PipePlayerCore
 
 /// Brings a file from another app (Files, Dropbox, Mail, AirDrop) into the
 /// library.

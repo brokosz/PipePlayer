@@ -38,7 +38,7 @@
 - Move: `Tests/PipePlayerMobileTests/LibraryTests.swift` to `Tests/PipePlayerTests/`
 
 **Interfaces:**
-- Produces: `Library`, `LibraryItem`, `LibraryFolder`, `Importer`, `TuneMemory`, all `package`, unchanged in behaviour. `scratchFolder()`, `writeTune(_:to:)` and `scratchRecents()` stay usable from both test targets.
+- Produces: `Library`, `LibraryEntry`, `LibraryFolder`, `Importer`, `TuneMemory`, all `package`, unchanged in behaviour. `scratchFolder()`, `writeTune(_:to:)` and `scratchRecents()` stay usable from both test targets.
 
 - [ ] Move the files with `git mv`; add `import PipePlayerCore` where it's now needed.
 - [ ] Run `swift test --no-parallel`. Expected: the same tests pass as before the move.
@@ -54,7 +54,7 @@
 **Interfaces:**
 - Produces, on `Library`:
   - `struct LibrarySubfolder: Identifiable, Equatable { var url: URL; var name: String; var id: String }`
-  - `func subfolders(of folder: URL) -> [LibrarySubfolder]` and `func items(in folder: URL) -> [LibraryItem]`: direct children only, by name
+  - `func subfolders(of folder: URL) -> [LibrarySubfolder]` and `func items(in folder: URL) -> [LibraryEntry]`: direct children only, by name
   - `func createFolder(named: String, in folder: URL) throws -> URL`
   - `func rename(_ url: URL, to name: String) throws -> URL`: keeps the extension
   - `func move(_ urls: [URL], to folder: URL) throws -> [URL]`

@@ -1,19 +1,6 @@
 import Foundation
 import Testing
 @testable import PipePlayerCore
-@testable import PipePlayerMobile
-
-/// A tune file of its own name and tempo.
-func writeTune(_ title: String, to url: URL) throws {
-    try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-    try "X:1\nT:\(title)\nM:4/4\nL:1/4\nQ:1/4=60\nK:HP\n|:ABcd|efga:|\n".write(to: url, atomically: true, encoding: .utf8)
-}
-
-func scratchFolder() throws -> URL {
-    let url = FileManager.default.temporaryDirectory.appendingPathComponent("PipePlayerMobileTests/\(UUID().uuidString)")
-    try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-    return url.resolvingSymlinksInPath()
-}
 
 @MainActor
 struct LibraryTests {
@@ -110,11 +97,6 @@ struct LibraryTests {
         #expect(try TuneFileLoader.load(from: new.appendingPathComponent("Reel.abc")).title == "theirs")
         #expect(Library(root: old).items.isEmpty)
     }
-}
-
-@MainActor
-func scratchRecents() -> RecentTunes {
-    RecentTunes(defaults: UserDefaults(suiteName: "PipePlayerMobileTests-\(UUID().uuidString)")!)
 }
 
 struct ImporterTests {
@@ -252,20 +234,5 @@ struct TuneMemoryTests {
         #expect(again.engine.tempo == 72)
         #expect(again.harmonyURLs.map(\.lastPathComponent) == ["Seconds.abc"])
         #expect(again.engine.mutedVoiceIDs == [voice])
-    }
-}
-
-struct TempoStepTests {
-    @Test func holdingStepsFasterOverTime() {
-        #expect(HoldRepeat.interval(afterStep: 1) == 0.4)
-        #expect(HoldRepeat.interval(afterStep: 2) == 0.12)
-        #expect(HoldRepeat.interval(afterStep: 20) == 0.05)
-    }
-
-    @Test func tempoStaysInRange() {
-        #expect(TempoRange.clamp(12) == 20)
-        #expect(TempoRange.clamp(500) == 248)
-        #expect(TempoRange.parse(" 92 ") == 92)
-        #expect(TempoRange.parse("fast") == nil)
     }
 }

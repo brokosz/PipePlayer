@@ -1,5 +1,4 @@
 import Foundation
-import PipePlayerCore
 
 /// What the Mac keeps with a tab: a tune's tempo, mutes, harmonies and
 /// instrument, remembered on this device by where the file is in the library.
