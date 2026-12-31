@@ -80,12 +80,14 @@ The same Mac app, sandboxed and without Sparkle. `iOS/MacApp` wraps the
 `iOS/PipePlayer.xcodeproj` builds it.
 
 ```bash
-scripts/mac_app_store.sh            # archive and check, nothing leaves the Mac
-scripts/mac_app_store.sh --upload   # and send it to App Store Connect
+scripts/app_store.sh mac            # archive and check, nothing leaves the Mac
+scripts/app_store.sh mac --upload   # and send it to App Store Connect
 ```
 
-Its version follows the GitHub release: set both numbers in the project, and
-give every upload a new build number.
+`scripts/app_store.sh ios` does the same for the iPhone and iPad app.
+
+Their versions follow the GitHub release: set both numbers in the project, for
+both apps, and give every upload a new build number.
 `scripts/check_mac_store_bundle.sh` fails an app that has any Sparkle in it
 or isn't sandboxed.
 
