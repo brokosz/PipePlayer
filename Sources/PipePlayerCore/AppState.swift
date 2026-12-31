@@ -55,6 +55,9 @@ package final class AppState: ObservableObject {
     /// newly opened file may take over.
     package var isEmptyTab: Bool { tune == nil && !isSet }
 
+    /// A set with tunes in it that isn't in any file, so it's nowhere but here.
+    package var isUnsavedSet: Bool { currentURL == nil && setList?.entries.isEmpty == false }
+
     /// `addToRecents: false` is for restoring a tab's tune on relaunch —
     /// reopening every restored tab shouldn't reshuffle Open Recent into
     /// whatever order the windows happened to come back in.

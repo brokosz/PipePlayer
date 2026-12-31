@@ -4,29 +4,34 @@ import PipePlayerCore
 
 /// The Mac's side of the library the iPhone and iPad use: finds it, watches
 /// it for changes from other devices and Finder, and keeps open tabs in step
-/// with what's moved or deleted. One for the app, behind its one window.
+/// with what's moved or deleted. One for the app, behind the pane every tab shows.
 @MainActor
 final class MacLibrary: ObservableObject {
     static let shared = MacLibrary()
 
     enum Status { case looking, ready(Library), iCloudOff }
 
-    /// What the window's list shows. By path: a folder's URL may or may not
-    /// end in a slash, and the two aren't equal.
-    enum Shown: Hashable {
-        case all, recent, folder(path: String)
-
-        static func folder(_ url: URL) -> Shown { .folder(path: url.path) }
-    }
-
     @Published private(set) var status: Status = .looking
     @Published var message: String?
-    @Published var shown: Shown = .all
-    /// Paths, as in `Row.id`.
+    /// The folder gone into, by path; nil for the top. A folder's URL may or
+    /// may not end in a slash, and the two aren't equal.
+    @Published var folderPath: String?
+    /// As in `Row.id`.
     @Published var selection: Set<String> = []
     @Published var search = ""
     /// Copying files in, which can take a while.
     @Published private(set) var isAdding = false
+
+    /// Whether the pane is open, in every tab.
+    @Published var isShown: Bool { didSet { defaults.set(isShown, forKey: Self.shownKey) } }
+    private static let shownKey = "PipePlayer.showsLibrary"
+    /// How wide it is, and can be.
+    @Published var width: CGFloat { didSet { defaults.set(Double(width), forKey: Self.widthKey) } }
+    private static let widthKey = "PipePlayer.libraryWidth"
+    static let widths: ClosedRange<CGFloat> = 200...420
+    private let defaults: UserDefaults
+    private let recents: RecentTunes
+    private var memory: TuneMemory?
 
     /// False only in tests, which would fill the Trash.
     private let usesTrash: Bool
@@ -36,7 +41,13 @@ final class MacLibrary: ObservableObject {
 
     static let iCloudOffAdvice = "The library lives in iCloud Drive, so your Mac, iPhone and iPad all have the same one. In System Settings, sign in to iCloud, turn on iCloud Drive, and make sure PipePlayer is allowed to use it."
 
-    init(usesTrash: Bool = true) { self.usesTrash = usesTrash }
+    init(usesTrash: Bool = true, defaults: UserDefaults = .standard, recents: RecentTunes = .shared) {
+        self.usesTrash = usesTrash
+        self.defaults = defaults
+        self.recents = recents
+        isShown = defaults.bool(forKey: Self.shownKey)
+        width = (defaults.object(forKey: Self.widthKey) as? Double).map { min(max($0, Self.widths.lowerBound), Self.widths.upperBound) } ?? 250
+    }
 
     var library: Library? {
         if case .ready(let library) = status { return library }
@@ -93,6 +104,7 @@ final class MacLibrary: ObservableObject {
                 let folder = await Task.detached(priority: .userInitiated) { find() }.value
                 if let folder {
                     let library = Library(root: folder)
+                    memory = TuneMemory(root: folder, defaults: defaults)
                     status = .ready(library)
                     watch(library)
                 } else {
@@ -110,12 +122,13 @@ final class MacLibrary: ObservableObject {
             for tab in OpenTabs.shared.all where tab.isUsing(url) { tab.flushPendingSave() }
         }
         library.onMove = { [weak self] old, new in
-            RecentTunes.shared.moved(from: old, to: new)
+            self?.recents.moved(from: old, to: new)
             OpenTabs.shared.all.forEach { $0.fileMoved(from: old, to: new) }
             guard let self else { return }
+            memory?.moved(from: old, to: new)
             func now(_ path: String) -> String { URL(fileURLWithPath: path).moved(from: old, to: new)?.path ?? path }
-            if case .folder(let path) = shown { shown = .folder(path: now(path)) }
-            selection = Set(selection.map(now))
+            folderPath = folderPath.map(now)
+            selection = Set(selection.map { Row.id(now(Row.path(of: $0)), isRecent: $0.hasPrefix(Row.recentMark)) })
         }
         library.$folders.dropFirst().receive(on: DispatchQueue.main).sink { [weak self] _ in self?.leaveMissingFolder() }.store(in: &watches)
 
@@ -139,9 +152,9 @@ final class MacLibrary: ObservableObject {
     }
 
     private func leaveMissingFolder() {
-        guard let library, case .folder(let path) = shown else { return }
+        guard let library, let path = folderPath else { return }
         let left = library.nearestExisting(URL(fileURLWithPath: path))
-        if left.path != path { shown = left.path == library.root.path ? .all : .folder(left) }
+        if left.path != path { enter(left) }
     }
 
     // MARK: - What's listed
@@ -155,15 +168,22 @@ final class MacLibrary: ObservableObject {
         var kind: LibraryEntry.Kind?
         var itemCount = 0
         var isDownloaded = true
-        var id: String { url.path }
+        /// Listed under Recent, and maybe again below.
+        var isRecent = false
+        var id: String { Self.id(url.path, isRecent: isRecent) }
         var isFolder: Bool { kind == nil }
 
-        init(_ entry: LibraryEntry, showsPlace: Bool) {
+        static let recentMark = "recent:"
+        static func id(_ path: String, isRecent: Bool = false) -> String { isRecent ? recentMark + path : path }
+        static func path(of id: String) -> String { id.hasPrefix(recentMark) ? String(id.dropFirst(recentMark.count)) : id }
+
+        init(_ entry: LibraryEntry, showsPlace: Bool, isRecent: Bool = false) {
             url = entry.url
             name = entry.name
             place = showsPlace ? entry.folder : nil
             kind = entry.kind
             isDownloaded = entry.isDownloaded
+            self.isRecent = isRecent
         }
 
         @MainActor init(_ folder: LibrarySubfolder, in library: Library) {
@@ -173,54 +193,81 @@ final class MacLibrary: ObservableObject {
         }
     }
 
-    var rows: [Row] {
-        guard let library else { return [] }
-        guard search.trimmingCharacters(in: .whitespaces).isEmpty else {
-            return library.matching(search).map { Row($0, showsPlace: true) }
-        }
-        switch shown {
-        case .all: return library.items.map { Row($0, showsPlace: true) }
-        case .recent:
-            return RecentTunes.shared.urls.compactMap { url in library.items.first { $0.url.isSameFile(as: url) } }
-                .map { Row($0, showsPlace: true) }
-        case .folder(let path):
-            let folder = URL(fileURLWithPath: path)
-            return library.subfolders(of: folder).map { Row($0, in: library) } + library.items(in: folder).map { Row($0, showsPlace: false) }
-        }
+    struct Group: Identifiable, Equatable {
+        /// Empty for what a search found.
+        var title: String
+        var rows: [Row]
+        var id: String { title }
     }
 
-    struct SidebarFolder: Identifiable, Equatable {
-        var folder: LibrarySubfolder
-        /// Nil with none, so it has no triangle to open.
-        var children: [SidebarFolder]?
-        var name: String { folder.name }
-        /// What choosing it shows.
-        var id: Shown { .folder(folder.url) }
-    }
+    var isSearching: Bool { !search.trimmingCharacters(in: .whitespaces).isEmpty }
 
-    var sidebar: [SidebarFolder] {
-        guard let library else { return [] }
-        func inside(_ folder: URL) -> [SidebarFolder] {
-            library.subfolders(of: folder).map { sub in
-                let children = inside(sub.url)
-                return SidebarFolder(folder: sub, children: children.isEmpty ? nil : children)
-            }
+    /// As on the iPad: what's recent, at the top only and once there's enough
+    /// to look through; then folders; then tunes and sets.
+    var groups: [Group] {
+        guard let library, let folder = currentFolder else { return [] }
+        if isSearching {
+            return [Group(title: "", rows: library.matching(search).map { Row($0, showsPlace: true) })].filter { !$0.rows.isEmpty }
         }
-        return inside(library.root)
+        var recent: [Row] = []
+        if folderPath == nil, library.items.count > 5 {
+            recent = recents.urls.prefix(5).compactMap { url in library.items.first { $0.url.isSameFile(as: url) } }
+                .map { Row($0, showsPlace: true, isRecent: true) }
+        }
+        return [
+            Group(title: "Recent", rows: recent),
+            Group(title: "Folders", rows: library.subfolders(of: folder).map { Row($0, in: library) }),
+            Group(title: "Tunes and Sets", rows: library.items(in: folder).map { Row($0, showsPlace: false) }),
+        ].filter { !$0.rows.isEmpty }
     }
 
-    /// Where something new goes: the folder being looked at, else the top.
-    var currentFolder: URL? {
-        if case .folder(let path) = shown { return URL(fileURLWithPath: path) }
-        return library?.root
+    /// The rows with these IDs, each file once.
+    func rows(_ ids: Set<String>) -> [Row] {
+        var seen: Set<String> = []
+        return groups.flatMap(\.rows).filter { ids.contains($0.id) && seen.insert($0.url.path).inserted }
+    }
+
+    /// Where something new goes: the folder being looked at.
+    var currentFolder: URL? { folderPath.map { URL(fileURLWithPath: $0) } ?? library?.root }
+
+    /// What the back button goes to; nil at the top.
+    var parentFolder: URL? { folderPath.map { URL(fileURLWithPath: $0).deletingLastPathComponent() } }
+
+    func enter(_ folder: URL) {
+        search = ""
+        selection = []
+        folderPath = folder.path == library?.root.path ? nil : folder.path
+    }
+
+    /// Back out, leaving the folder selected.
+    func goBack() {
+        guard let left = folderPath, let parentFolder else { return }
+        enter(parentFolder)
+        selection = [left]
     }
 
     private func reveal(_ urls: [URL]) {
-        search = ""
+        guard let first = urls.first else { return }
+        enter(first.deletingLastPathComponent())
         selection = Set(urls.map(\.path))
-        guard let library, let first = urls.first, !rows.contains(where: { $0.id == first.path }) else { return }
-        let folder = first.deletingLastPathComponent()
-        shown = folder.path == library.root.path ? .all : .folder(folder)
+    }
+
+    // MARK: - Opening
+
+    /// In `tab`, in place of what's there, as on the iPad. Never over a set
+    /// that hasn't been saved, and a tab that already has it comes forward.
+    func open(_ url: URL, in tab: AppState, newTab: () -> Void) {
+        guard OpenTabs.shared.tab(showing: url) == nil, !tab.isUnsavedSet else {
+            TuneOpener.open(url, from: nil, newTab: newTab)
+            return
+        }
+        memory?.remember(tab)
+        // Straight over the old one, so a file that won't open leaves it.
+        tab.flushPendingSave()
+        tab.open(url: url)
+        guard tab.currentURL?.isSameFile(as: url) == true else { return }
+        if !tab.isSet { tab.engine.seek(to: 0) }
+        memory?.restore(tab)
     }
 
     // MARK: - Changes
@@ -253,7 +300,7 @@ final class MacLibrary: ObservableObject {
                 tabs.forEach { $0.flushPendingSave() }
                 try library.delete(url, toTrash: usesTrash)
                 tabs.forEach { $0.closeTune() }
-                selection.remove(url.path)
+                selection = selection.filter { Row.path(of: $0) != url.path }
             }
             leaveMissingFolder()
         }
@@ -276,10 +323,10 @@ final class MacLibrary: ObservableObject {
     func take(_ urls: [URL], into folder: URL?) async {
         guard let library else { return }
         let ours = urls.filter { LibraryFolder.isInside($0, library.root) }
-        // The list of a folder is that folder. One of everything, or of what
-        // a search found, isn't anywhere, so there's nowhere to move to.
-        var target = folder
-        if target == nil, search.isEmpty, case .folder(let path) = shown { target = URL(fileURLWithPath: path) }
+        // The list of a folder is that folder. The top one also lists what's
+        // recent, from anywhere, and a search finds things everywhere: letting
+        // go of one of those where it was mustn't move it.
+        let target = folder ?? (isSearching || folderPath == nil ? nil : currentFolder)
         if let target, !ours.isEmpty { move(ours.map { LibraryFolder.respelled($0, under: library.root) }, to: target) }
         let others = urls.filter { !LibraryFolder.isInside($0, library.root) }
         if !others.isEmpty { await add(others, to: target ?? currentFolder ?? library.root) }

@@ -22,10 +22,11 @@ Where the Mac's library is:
 
 How it looks on the Mac:
 
-- **A window of its own (picked).** The player stays small, and one library
-  serves every tab.
-- **A sidebar in the player.** Every tab would carry one, and the window would
-  have to be much wider.
+- **A pane in the player (Brad's pick).** On the left, one column, and it
+  collapses, as on the iPad. The window widens for it, so the player keeps its
+  size. The folder tree can't be seen all at once.
+- **A window of its own.** Built first. One library serves every tab, but it's
+  another window to look after.
 
 ## Folders, on every version
 
@@ -59,29 +60,37 @@ How it looks on the Mac:
 ## Mac
 
 ```
-┌ Library ───────────────────────────── [+] [ Search ] ┐
-│ All Tunes and Sets │  ▸ Grade 4                      │
-│ Recent             │  ♪ Highland Cathedral           │
-│ ▾ Competition      │  ♪ Itchy Fingers       open     │
-│     Grade 4        │  ♪ Mrs MacLeod         waiting  │
-│ ▸ Jigs             │  ≡ MSR                          │
-└────────────────────┴─────────────────────────────────┘
+┌ [sidebar]        Highland Cathedral                ┐
+│ ‹ Library      [+] │ Highland Cathedral     Open…  │
+│ [ Search         ] │ March · 4/4 · Composer        │
+│ Folders            │ ───────────────────────────── │
+│ ▸ Grade 4        6 │ Part 1   Part 2   Part 3      │
+│ Tunes and Sets     │                               │
+│ ♪ Highland Cath…   │                               │
+│ ≡ MSR              │      ⏮   ▶   ⏭                │
+└────────────────────┴───────────────────────────────┘
 ```
 
-- File → Library (⇧⌘L). One window, which reopens if it was open at quit.
-- Double-click or Return opens a tune by the same rules as Open: the tab that
-  has it, else an empty tab, else a new one.
+- The sidebar button, View → Show Library, or ⇧⌘L. Every tab shows it alike:
+  open or closed, in the same folder. Hidden at first, then as it was left.
+  iCloud is left alone until it's first shown.
+- Double-click or Return opens a tune in the current tab, in place of what's
+  there. A tab that already has it comes forward instead. An untitled set with
+  tunes in it is never replaced: the tune gets a new tab. Right-click has Open
+  in New Tab.
+- A replaced tune's tempo, mutes and harmonies are remembered for when it's
+  opened from the library again, as on the iPad. **(mine)**
 - Drag tunes, sets or whole folders in from Finder to copy them in. A dropped
   folder keeps its layout and merges with one of the same name. The originals
   aren't touched.
-- Drag within the window to move. Drag a tune onto a set in the player to add
+- Drag onto a folder to move, or onto the back button to move up. Drag a tune onto a set in the player to add
   it, as from Finder.
-- Right-click: Open, Rename, Move to…, Show in Finder, Delete. Delete goes to
+- Right-click: Open, Open in New Tab, Rename, Move to…, Show in Finder, Delete. Delete goes to
   the Trash. **(mine)**
 - File → Add to Library copies in the open tune or set. A set goes in as a pack
   with its tunes. **(mine)**
 - Opening files from anywhere else works as it does now and copies nothing.
-- With iCloud Drive off, the window says so and how to turn it on. There's no
+- With iCloud Drive off, the pane says so and how to turn it on. There's no
   second, Mac-only library. **(mine)**
 
 ## iCloud on the Mac

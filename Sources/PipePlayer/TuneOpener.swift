@@ -8,7 +8,8 @@ import PipePlayerCore
 /// 1. Already open in some tab → bring that tab forward. No duplicates.
 /// 2. The tab it came from is empty → load it there.
 /// 3. Otherwise → a new tab. A loaded tune is never replaced out from under
-///    the user; Close Tune is how to empty a tab on purpose.
+///    the user; Close Tune is how to empty a tab on purpose, and opening one
+///    from the library is how to change it (`MacLibrary.open`).
 ///
 /// "New tab" is `openWindow`, which becomes a tab or a window according to
 /// the system's Prefer Tabs setting.

@@ -16,7 +16,8 @@ struct ContentView: View {
     @State private var isTargetedForDrop = false
     /// Which zone a drag over the window is in (see `DropZone`).
     @State private var dropZone: DropZone = .open
-    @State private var windowSize: CGSize = .zero
+    /// The player's part of the window.
+    @State private var playerSize: CGSize = .zero
     // Per-window, saved and restored by SwiftUI alongside the window itself
     // — the same mechanism that already brings tabs back on relaunch.
     // Without it, every restored tab came back with a fresh, empty AppState.
@@ -35,74 +36,42 @@ struct ContentView: View {
     @SceneStorage("PipePlayer.untitledSet") private var savedUntitledSet: Data = Data()
     @Environment(\.openWindow) private var openWindow
 
-    init(state: AppState? = nil) {
+    @ObservedObject private var library: MacLibrary
+
+    /// The player won't go narrower.
+    private static let narrowest: CGFloat = 480
+
+    init(state: AppState? = nil, library: MacLibrary = .shared) {
+        self.library = library
         let state = state ?? AppState()
         _appState = StateObject(wrappedValue: state)
         engine = state.engine
     }
 
     var body: some View {
-        // Fixed pieces are pinned to their natural height (`natural()`), so
-        // the stack's minimum is exactly what it needs and the window can't
-        // clip them; the set list and the progress bar take any extra.
-        VStack(spacing: 16) {
-            header.natural()
-            Divider()
-            if appState.isSet {
-                SetListView(appState: appState, engine: engine)
-                if !engine.segments.isEmpty {
-                    PartProgressView(
-                        timeline: engine.partTimeline,
-                        currentTime: engine.currentTime,
-                        loopedParts: engine.loopedParts,
-                        tuneTitles: appState.segmentTitles,
-                        onSeek: { engine.seek(to: $0) },
-                        onExtendLoop: { engine.extendPartLoop(to: $0) }
-                    )
-                    if engine.currentVoices.count > 1 {
-                        voiceRow
-                    }
-                    TransportControlsView(exportName: appState.exportName, engine: engine).natural()
+        // Side by side by hand, as on the iPad: a split view keeps its own
+        // idea of whether the pane is open, tab by tab.
+        HStack(spacing: 0) {
+            if library.isShown {
+                LibraryPane(model: library, tab: appState) { openWindow(id: "main") }
+                    .frame(width: library.width)
+                LibraryPaneEdge(model: library, widest: library.width + playerSize.width - Self.narrowest)
+            }
+            player
+        }
+        .navigationTitle(displayTitle)
+        .toolbar {
+            ToolbarItem(placement: .navigation) {
+                Button { library.show(!library.isShown) } label: {
+                    Label(library.isShown ? "Hide Library" : "Show Library", systemImage: "sidebar.leading")
                 }
-            } else if appState.tune != nil {
-                PartProgressView(
-                    timeline: engine.partTimeline,
-                    currentTime: engine.currentTime,
-                    loopedParts: engine.loopedParts,
-                    onSeek: { engine.seek(to: $0) },
-                    onExtendLoop: { engine.extendPartLoop(to: $0) }
-                )
-                if engine.currentVoices.count > 1 {
-                    voiceRow
-                }
-                TransportControlsView(exportName: appState.exportName, engine: engine).natural()
-                Spacer(minLength: 0)
-            } else {
-                emptyState
+                .help(library.isShown ? "Hide the library" : "Show the library")
             }
         }
-        .padding()
-        .frame(minWidth: 480, minHeight: 460, maxHeight: .infinity, alignment: .top)
-        .navigationTitle(displayTitle)
-        .background(dropHighlightOverlay)
         .background(
             WindowAccessor { appState.window = $0 }
                 .onReceive(engine.$state) { PlayingTabMark.show($0 == .playing, in: appState.window) }
         )
-        .background(GeometryReader { geo in
-            Color.clear
-                .onAppear { windowSize = geo.size }
-                .onChange(of: geo.size) { windowSize = $0 }
-        })
-        .onDrop(of: [.fileURL], delegate: TuneDropDelegate(
-            isTargeted: $isTargetedForDrop,
-            zone: $dropZone,
-            // A locked set takes nothing in: a drop just opens the file.
-            hasZones: canAddHarmony && !appState.isSetLocked,
-            isSet: appState.isSet && !appState.isSetLocked,
-            size: windowSize,
-            perform: handleDrop
-        ))
         .onDisappear {
             // Closing the window (the red button) tears down this view
             // without quitting the app — playback should stop right along
@@ -170,6 +139,65 @@ struct ContentView: View {
         } message: {
             Text(appState.errorMessage ?? "")
         }
+    }
+
+    private var player: some View {
+        // Fixed pieces are pinned to their natural height (`natural()`), so
+        // the stack's minimum is exactly what it needs and the window can't
+        // clip them; the set list and the progress bar take any extra.
+        VStack(spacing: 16) {
+            header.natural()
+            Divider()
+            if appState.isSet {
+                SetListView(appState: appState, engine: engine)
+                if !engine.segments.isEmpty {
+                    PartProgressView(
+                        timeline: engine.partTimeline,
+                        currentTime: engine.currentTime,
+                        loopedParts: engine.loopedParts,
+                        tuneTitles: appState.segmentTitles,
+                        onSeek: { engine.seek(to: $0) },
+                        onExtendLoop: { engine.extendPartLoop(to: $0) }
+                    )
+                    if engine.currentVoices.count > 1 {
+                        voiceRow
+                    }
+                    TransportControlsView(exportName: appState.exportName, engine: engine).natural()
+                }
+            } else if appState.tune != nil {
+                PartProgressView(
+                    timeline: engine.partTimeline,
+                    currentTime: engine.currentTime,
+                    loopedParts: engine.loopedParts,
+                    onSeek: { engine.seek(to: $0) },
+                    onExtendLoop: { engine.extendPartLoop(to: $0) }
+                )
+                if engine.currentVoices.count > 1 {
+                    voiceRow
+                }
+                TransportControlsView(exportName: appState.exportName, engine: engine).natural()
+                Spacer(minLength: 0)
+            } else {
+                emptyState
+            }
+        }
+        .padding()
+        .frame(minWidth: Self.narrowest, minHeight: 460, maxHeight: .infinity, alignment: .top)
+        .background(dropHighlightOverlay)
+        .background(GeometryReader { geo in
+            Color.clear
+                .onAppear { playerSize = geo.size }
+                .onChange(of: geo.size) { playerSize = $0 }
+        })
+        .onDrop(of: [.fileURL], delegate: TuneDropDelegate(
+            isTargeted: $isTargetedForDrop,
+            zone: $dropZone,
+            // A locked set takes nothing in: a drop just opens the file.
+            hasZones: canAddHarmony && !appState.isSetLocked,
+            isSet: appState.isSet && !appState.isSetLocked,
+            size: playerSize,
+            perform: handleDrop
+        ))
     }
 
     private var displayTitle: String {

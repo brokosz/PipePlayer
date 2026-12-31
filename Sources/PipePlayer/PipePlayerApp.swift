@@ -43,6 +43,10 @@ public struct PipePlayerApp: App {
                 Divider()
                 CloseTuneMenuCommand()
             }
+            CommandGroup(before: .sidebar) {
+                LibraryMenuCommand()
+                Divider()
+            }
             // Replaces the stock "PipePlayer Help", which only says there's
             // no help book.
             CommandGroup(replacing: .help) {
@@ -51,11 +55,6 @@ public struct PipePlayerApp: App {
                 Link("PipePlayer Website", destination: Links.website)
             }
         }
-
-        Window("Library", id: LibraryWindow.id) {
-            LibraryWindow(model: .shared)
-        }
-        .defaultSize(width: 720, height: 460)
 
         Settings {
             SettingsView(updater: updates.controls)
@@ -106,12 +105,9 @@ private struct AppMenuCommands: View {
         }
         .keyboardShortcut("o", modifiers: .command)
 
-        Button("Library") { openWindow(id: LibraryWindow.id) }
-            .keyboardShortcut("l", modifiers: [.command, .shift])
-
         Button("Add to Library") {
             guard let appState else { return }
-            openWindow(id: LibraryWindow.id)
+            library.show(true)
             Task { await library.add(appState) }
         }
         .disabled(!library.canAdd(appState))
@@ -163,6 +159,24 @@ private struct AppMenuCommands: View {
     /// appear.
     private func open(_ url: URL) {
         TuneOpener.open(url, from: appState) { openWindow(id: "main") }
+    }
+}
+
+private struct LibraryMenuCommand: View {
+    @ObservedObject private var library = MacLibrary.shared
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Button(library.isShown ? "Hide Library" : "Show Library") {
+            if OpenTabs.shared.hasTabs {
+                library.show(!library.isShown)
+            } else {
+                // No window to show it in, so it's a window that's wanted.
+                library.show(true)
+                openWindow(id: "main")
+            }
+        }
+        .keyboardShortcut("l", modifiers: [.command, .shift])
     }
 }
 

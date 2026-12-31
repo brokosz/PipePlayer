@@ -81,8 +81,8 @@ Open a tune (**File → Open…** or drag it onto the window) and press play.
   the right half of the window (**Add as Harmony**), or use **File → Add
   Harmony…**. It follows the tune's tempo and repeats, and gets its own mute
   checkbox. Right-click that checkbox to remove it
-- **File → Library** (⇧⌘L) shows the tunes and sets you keep in iCloud
-  Drive. Drag files or whole folders in to copy them there, and drag tunes
+- The button at the top left (⇧⌘L) shows your library, the tunes and sets
+  you keep in iCloud Drive, in a pane beside the player. Drag files or whole folders in to copy them there, and drag tunes
   between folders. **File → Add to Library** copies in the one that's open.
   Files you open from anywhere else stay where they are
 - Tabs come back after you quit, with the same tempo, muted voices and

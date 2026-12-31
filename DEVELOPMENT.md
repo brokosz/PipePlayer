@@ -56,9 +56,9 @@ the simulator the library stays in the app's own folder.
 
 ### The library
 
-Folder rules are in `PipePlayerCore/Library`, shared by every version. The Mac
-window is `PipePlayer/Library`; it finds the folder when it's opened, not at
-launch.
+Folder rules are in `PipePlayerCore/Library`, shared by every version. The Mac's
+pane is `PipePlayer/Library`; it finds the folder when it's first shown, not at
+launch. Every tab shows the same one, from `MacLibrary.shared`.
 
 A development build can reach your real library, because naming the container
 in `Info.plist` is enough without the sandbox. So `MacLibrary.place` gives

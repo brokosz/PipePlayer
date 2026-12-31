@@ -2,33 +2,6 @@ import PipePlayerCore
 import SwiftUI
 import UniformTypeIdentifiers
 
-struct LibrarySidebar: View {
-    @ObservedObject var model: MacLibrary
-    @ObservedObject var library: Library
-    let actions: LibraryActions
-
-    var body: some View {
-        List(selection: Binding(get: { model.shown }, set: { shown in
-            model.search = ""
-            model.selection = []
-            model.shown = shown ?? .all
-        })) {
-            Label("All Tunes and Sets", systemImage: "music.note.house")
-                .tag(MacLibrary.Shown.all)
-                .modifier(FolderDrop(folder: library.root, actions: actions))
-            Label("Recent", systemImage: "clock").tag(MacLibrary.Shown.recent)
-            Section("Folders") {
-                OutlineGroup(model.sidebar, children: \.children) { folder in
-                    Label(folder.name, systemImage: "folder")
-                        .modifier(FolderDrop(folder: folder.folder.url, actions: actions))
-                        .contextMenu { actions.menu([MacLibrary.Row(folder.folder, in: library)]) }
-                }
-            }
-        }
-        .contextMenu { Button("New Folder…", action: actions.nameFolder) }
-    }
-}
-
 struct LibraryList: View {
     @ObservedObject var model: MacLibrary
     @ObservedObject var library: Library
@@ -38,29 +11,37 @@ struct LibraryList: View {
     @State private var openPaths: Set<String> = []
 
     var body: some View {
-        let rows = model.rows
+        let groups = model.groups
         List(selection: $model.selection) {
-            ForEach(rows) { row in
-                LibraryRow(row: row, isOpen: openPaths.contains(row.id), isSelected: model.selection.contains(row.id))
-                    .modifier(FolderDrop(folder: row.isFolder ? row.url : nil, actions: actions))
-                    .itemProvider { NSItemProvider(object: row.url as NSURL) }
+            ForEach(groups) { group in
+                if group.title.isEmpty { rows(group) } else { Section(group.title) { rows(group) } }
             }
         }
+        .listStyle(.sidebar)
+        .scrollContentBackground(.hidden)
         .contextMenu(forSelectionType: String.self) { ids in
-            actions.menu(rows.filter { ids.contains($0.id) })
+            actions.menu(model.rows(ids))
         } primaryAction: { ids in
-            actions.open(rows.filter { ids.contains($0.id) })
+            actions.open(model.rows(ids))
         }
         .onDeleteCommand {
-            let chosen = rows.filter { model.selection.contains($0.id) }
+            let chosen = model.rows(model.selection)
             if !chosen.isEmpty { actions.delete(chosen) }
         }
-        .overlay { if rows.isEmpty { empty } }
+        .overlay { if groups.isEmpty { empty } }
         .onDrop(of: [.fileURL], isTargeted: nil) { actions.drop($0, on: nil) }
         .onAppear(perform: noteOpenFiles)
         .onReceive(recents.objectWillChange) { DispatchQueue.main.async(execute: noteOpenFiles) }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in noteOpenFiles() }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { _ in DispatchQueue.main.async(execute: noteOpenFiles) }
+    }
+
+    private func rows(_ group: MacLibrary.Group) -> some View {
+        ForEach(group.rows) { row in
+            LibraryRow(row: row, isOpen: openPaths.contains(row.url.path)) { actions.open([row]) }
+                .modifier(FolderDrop(folder: row.isFolder ? row.url : nil, actions: actions))
+                .itemProvider { NSItemProvider(object: row.url as NSURL) }
+        }
     }
 
     private func noteOpenFiles() {
@@ -70,63 +51,70 @@ struct LibraryList: View {
 
     private var empty: some View {
         VStack(spacing: 8) {
-            Text(emptyTitle).font(.title3)
-            if model.search.isEmpty, model.shown != .recent {
-                Text("Drag tunes, sets or folders here to copy them in, or choose + above.")
-            }
+            Text(emptyTitle).font(.headline)
+            if !model.isSearching { Text("Drag tunes, sets or folders here to copy them in, or choose + above.") }
         }
         .multilineTextAlignment(.center)
         .foregroundStyle(.secondary)
         .padding()
+        .allowsHitTesting(false)
     }
 
     private var emptyTitle: String {
-        if !model.search.isEmpty { return "Nothing Called “\(model.search)”" }
-        switch model.shown {
-        case .all: return "No Tunes Yet"
-        case .recent: return "Nothing Opened Lately"
-        case .folder(let path):
-            return SpokenText.emptyFolder(otherFileCount: library.otherFileCount(in: URL(fileURLWithPath: path)))
-        }
+        if model.isSearching { return "Nothing Called “\(model.search)”" }
+        guard let path = model.folderPath else { return "No Tunes Yet" }
+        return SpokenText.emptyFolder(otherFileCount: library.otherFileCount(in: URL(fileURLWithPath: path)))
     }
 }
 
 private struct LibraryRow: View {
     let row: MacLibrary.Row
     let isOpen: Bool
-    let isSelected: Bool
+    let onEnter: () -> Void
 
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: row.isFolder ? "folder" : row.kind == .set ? "music.note.list" : "music.note")
-                // The accent color can't be seen on a selected row, which is it.
-                .foregroundStyle(isSelected ? AnyShapeStyle(.primary) : AnyShapeStyle(.tint))
                 .frame(width: 18)
-            Text(row.name).lineLimit(1).truncationMode(.middle)
-            Spacer(minLength: 12)
-            if let place = row.place { Text(place).lineLimit(1).foregroundStyle(.secondary) }
-            if let note { Text(note).foregroundStyle(.secondary) }
+            VStack(alignment: .leading, spacing: 1) {
+                Text(row.name).lineLimit(1).truncationMode(.middle)
+                if let place = row.place { Text(place).font(.caption).lineLimit(1).foregroundStyle(.secondary) }
+            }
+            Spacer(minLength: 4)
+            if row.isFolder {
+                Text("\(row.itemCount)").foregroundStyle(.secondary)
+                Button(action: onEnter) {
+                    Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.secondary).padding(4).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            } else if !row.isDownloaded {
+                Image(systemName: "icloud.and.arrow.down").foregroundStyle(.secondary)
+            } else if isOpen {
+                Image(systemName: "circle.fill").font(.system(size: 6)).foregroundStyle(.secondary)
+            }
         }
         .contentShape(Rectangle())
+        .help(note.map { "\(row.name) (\($0))" } ?? row.name)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(spoken)
     }
 
+    /// What the mark at the end says.
     private var note: String? {
-        if row.isFolder { return "\(row.itemCount)" }
-        if !row.isDownloaded { return "Waiting for iCloud" }
-        return isOpen ? "Open" : nil
+        if row.isFolder { return nil }
+        if !row.isDownloaded { return "waiting for iCloud" }
+        return isOpen ? "open" : nil
     }
 
     private var spoken: String {
         guard let kind = row.kind else { return SpokenText.folderRow(row.name, itemCount: row.itemCount) }
-        return [row.name, kind == .set ? "set" : "tune", row.place.map { "in \($0)" }, note?.lowercased().replacingOccurrences(of: "icloud", with: "iCloud")]
+        return [row.name, kind == .set ? "set" : "tune", row.place.map { "in \($0)" }, note]
             .compactMap { $0 }.joined(separator: ", ")
     }
 }
 
 /// Takes files dropped on a folder, and shows it's about to.
-private struct FolderDrop: ViewModifier {
+struct FolderDrop: ViewModifier {
     /// Nil for a row that isn't a folder.
     let folder: URL?
     let actions: LibraryActions
