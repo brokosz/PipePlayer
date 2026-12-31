@@ -167,7 +167,12 @@ package final class Library: ObservableObject {
            LibraryFolder.takenNames(in: folder).contains(new.lastPathComponent.lowercased()) { throw LibraryError.nameTaken(name) }
         if !isFolder, try Self.isLockedSet(url) { throw LibraryError.locked(url.deletingPathExtension().lastPathComponent) }
         defer { refresh() }
-        try relocate(url, to: new)
+        try relocate(url, to: new) {
+            // A loose set says its own name; a pack goes by its file's.
+            guard new.pathExtension.lowercased() == SetList.fileExtension, var set = try? SetList.load(from: new) else { return }
+            set.name = name
+            try FileAccess.write(new, options: .forReplacing) { try set.write(to: $0) }
+        }
         return new
     }
 
@@ -196,10 +201,11 @@ package final class Library: ObservableObject {
         }
     }
 
-    private func relocate(_ url: URL, to new: URL) throws {
+    private func relocate(_ url: URL, to new: URL, then finish: () throws -> Void = {}) throws {
         onWillMove?(url)
         try FileAccess.move(url, to: new)
-        onMove?(url, new)
+        defer { onMove?(url, new) }
+        try finish()
     }
 
     /// A pack in `folder` of the loose set at `url`, with its tunes.

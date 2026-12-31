@@ -474,6 +474,33 @@ package final class AppState: ObservableObject {
         }
     }
 
+    /// Whether the open file, or a harmony, is `url` or somewhere in it.
+    package func isUsing(_ url: URL) -> Bool {
+        ([currentURL].compactMap { $0 } + harmonyURLs).contains { $0.moved(from: url, to: url) != nil }
+    }
+
+    /// The library moved or renamed a file or folder. Whatever's open from
+    /// it carries on from the new place.
+    package func fileMoved(from old: URL, to new: URL) {
+        recents.moved(from: old, to: new)
+        let harmonies = harmonies.map { (url: $0.url.moved(from: old, to: new) ?? $0.url, voices: $0.voices) }
+        if harmonies.map(\.url) != self.harmonies.map(\.url) { self.harmonies = harmonies }
+        guard let url = currentURL?.moved(from: old, to: new) else { return }
+        let wasLoose = isSet && !isPack
+        currentURL = url
+        guard isSet else { return }
+        setList?.name = url.deletingPathExtension().lastPathComponent
+        guard wasLoose else { return }
+        // The library wrote this file: a loose set's name is in it, and
+        // moving one to another folder makes it a pack.
+        if isPack, let cached = try? SetPackage.open(url), let set = try? Self.set(inPack: url, cached: cached) {
+            cachedSetURL = cached
+            setList = set
+            reloadSet()
+        }
+        noteVersion()
+    }
+
     /// Writes the set and all its tunes and harmonies to a `.pipepack`
     /// (see `SetPackage`), ready to send; double-clicking it opens the set.
     package func exportSetPackage(to url: URL) throws {

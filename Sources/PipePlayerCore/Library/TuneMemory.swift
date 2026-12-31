@@ -40,6 +40,21 @@ package final class TuneMemory {
         all[path(of: url)] = item
     }
 
+    /// `old`, a file or folder in the library, is now `new`.
+    package func moved(from old: URL, to new: URL) {
+        func now(_ path: String) -> String {
+            root.appendingPathComponent(path).moved(from: old, to: new).map(self.path(of:)) ?? path
+        }
+        var kept: [String: Remembered] = [:], moved: [String: Remembered] = [:]
+        for (path, item) in all {
+            var item = item
+            item.harmonies = item.harmonies.map(now)
+            if now(path) == path { kept[path] = item } else { moved[now(path)] = item }
+        }
+        // Over anything remembered for a file that used to be there.
+        all = kept.merging(moved) { $1 }
+    }
+
     /// Call once the file is open. A harmony that's gone is skipped.
     package func restore(_ state: AppState) {
         guard let url = state.currentURL, let item = all[path(of: url)] else { return }
