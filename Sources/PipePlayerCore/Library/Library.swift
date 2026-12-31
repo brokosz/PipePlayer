@@ -102,6 +102,14 @@ package final class Library: ObservableObject {
         folders.filter { $0.url.deletingLastPathComponent().path == folder.path }
     }
 
+    /// Every folder, each followed by those in it, and how deep it is.
+    package var folderTree: [(folder: LibrarySubfolder, depth: Int)] {
+        func below(_ folder: URL, _ depth: Int) -> [(folder: LibrarySubfolder, depth: Int)] {
+            subfolders(of: folder).flatMap { [($0, depth)] + below($0.url, depth + 1) }
+        }
+        return below(root, 0)
+    }
+
     /// The tunes and sets directly in `folder`.
     package func items(in folder: URL) -> [LibraryEntry] {
         items.filter { $0.url.deletingLastPathComponent().path == folder.path }

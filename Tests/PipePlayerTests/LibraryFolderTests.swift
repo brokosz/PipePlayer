@@ -311,3 +311,30 @@ struct LibraryFolderTests {
         #expect(try names(in: root) == ["Marches"])
     }
 }
+
+@MainActor
+struct LibraryWordingTests {
+    @Test func theFolderTreeListsEachFolderUnderItsParent() throws {
+        let root = try scratchFolder()
+        for path in ["Marches/Grade 10", "Marches/Grade 4", "Jigs", "Marches 2"] {
+            try fm.createDirectory(at: root.appendingPathComponent(path), withIntermediateDirectories: true)
+        }
+        let tree = Library(root: root).folderTree
+        #expect(tree.map { "\($0.depth) \($0.folder.name)" } == ["0 Jigs", "0 Marches", "1 Grade 4", "1 Grade 10", "0 Marches 2"])
+    }
+
+    @Test func deletingSaysWhatGoes() {
+        #expect(SpokenText.deleteQuestion("Reel", itemCount: nil) == "Delete “Reel”?")
+        #expect(SpokenText.deleteQuestion("Jigs", itemCount: 0) == "Delete “Jigs” and everything in it?")
+        #expect(SpokenText.deleteWarning(itemCount: 12, isInICloud: true) == "It has 12 tunes and sets in it. This removes them from all your devices.")
+        #expect(SpokenText.deleteWarning(itemCount: 1, isInICloud: false) == "It has 1 tune or set in it. This removes it from this device.")
+        #expect(SpokenText.deleteWarning(itemCount: nil, isInICloud: true) == "This removes it from all your devices.")
+        #expect(SpokenText.deleteWarning(itemCount: 0, isInICloud: true) == "This removes it from all your devices.")
+    }
+
+    @Test func aFolderIsSpokenWithWhatItHolds() {
+        #expect(SpokenText.folderRow("Jigs", itemCount: 12) == "Jigs, folder, 12 items")
+        #expect(SpokenText.folderRow("Jigs", itemCount: 1) == "Jigs, folder, 1 item")
+        #expect(SpokenText.folderRow("Jigs", itemCount: 0) == "Jigs, folder, empty")
+    }
+}

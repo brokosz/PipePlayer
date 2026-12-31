@@ -2,6 +2,27 @@ import Foundation
 
 /// What VoiceOver says for things the window shows by shape and colour.
 package enum SpokenText {
+    // MARK: - The library
+
+    package static func folderRow(_ name: String, itemCount: Int) -> String {
+        "\(name), folder, \(itemCount == 0 ? "empty" : itemCount == 1 ? "1 item" : "\(itemCount) items")"
+    }
+
+    /// `itemCount` is nil for a tune or set, and what's in it for a folder.
+    package static func deleteQuestion(_ name: String, itemCount: Int?) -> String {
+        itemCount == nil ? "Delete “\(name)”?" : "Delete “\(name)” and everything in it?"
+    }
+
+    package static func deleteWarning(itemCount: Int?, isInICloud: Bool) -> String {
+        let place = isInICloud ? "all your devices" : "this device"
+        switch itemCount ?? 0 {
+        case 0: return "This removes it from \(place)."
+        case 1: return "It has 1 tune or set in it. This removes it from \(place)."
+        case let count: return "It has \(count) tunes and sets in it. This removes them from \(place)."
+        }
+    }
+
+
     package static func part(_ number: Int, of count: Int, isRepeated: Bool, tune: String? = nil) -> String {
         (["Part \(number) of \(count)"] + (isRepeated ? ["repeated"] : []) + (tune.map { [$0] } ?? []))
             .joined(separator: ", ")

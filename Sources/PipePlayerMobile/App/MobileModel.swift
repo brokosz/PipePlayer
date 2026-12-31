@@ -17,6 +17,8 @@ final class MobileModel: ObservableObject {
     @Published var showsPractice = false
     /// The sidebar shows the open set's tunes, not the library.
     @Published var sidebarShowsSet = false
+    /// The library's folders gone into, outermost first.
+    @Published var path: [URL] = []
     /// Asks for tunes as soon as a new set opens.
     @Published var isAddingTunes = false
 
@@ -78,22 +80,23 @@ final class MobileModel: ObservableObject {
         open(item.url)
     }
 
-    /// Copies files into the library and opens the last.
-    func importAndOpen(_ urls: [URL]) {
+    /// Copies files into the library and opens the last. Ones sent by another
+    /// app go at the top, wherever you were last looking.
+    func importAndOpen(_ urls: [URL], into folder: URL? = nil) {
         if waitingFiles != nil {
             waitingFiles? += urls
             return
         }
-        if let url = bringIn(urls).last { open(url) }
+        if let url = bringIn(urls, into: folder).last { open(url) }
     }
 
     /// Copies files into the library, saying which couldn't be.
-    func bringIn(_ urls: [URL]) -> [URL] {
+    func bringIn(_ urls: [URL], into folder: URL? = nil) -> [URL] {
         var copies: [URL] = []
         var problems: [String] = []
         let inbox = URL.documentsDirectory.appendingPathComponent(LibraryFolder.inboxName)
         for url in urls {
-            do { copies.append(try Importer.importFile(at: url, into: library.root, inbox: inbox)) } catch { problems.append(error.localizedDescription) }
+            do { copies.append(try Importer.importFile(at: url, into: folder ?? library.root, inbox: inbox, library: library.root)) } catch { problems.append(error.localizedDescription) }
         }
         library.refresh()
         if !problems.isEmpty { message = problems.joined(separator: "\n\n") }
@@ -102,7 +105,7 @@ final class MobileModel: ObservableObject {
 
     func newSet() {
         attempt {
-            let url = try Library.createSet(SetList(name: "Untitled Set", entries: []), relativeTo: nil, in: library.root)
+            let url = try Library.createSet(SetList(name: "Untitled Set", entries: []), relativeTo: nil, in: currentFolder)
             library.refresh()
             open(url)
             isAddingTunes = true
@@ -119,16 +122,30 @@ final class MobileModel: ObservableObject {
             set.append(url, relativeTo: nil)
             set.entries[0].tempo = state.tempoOverride
             for harmony in state.harmonyURLs { set.addHarmony(harmony, toEntry: set.entries[0].id, relativeTo: nil) }
-            let created = try Library.createSet(set, relativeTo: nil, in: library.root)
+            let created = try Library.createSet(set, relativeTo: nil, in: currentFolder)
             library.refresh()
             open(created)
         }
     }
 
-    func delete(_ item: LibraryEntry) {
+    // MARK: - Folders
+
+    /// The folder being looked at.
+    var currentFolder: URL { path.last ?? library.root }
+
+    func createFolder(named name: String, in folder: URL) -> URL? {
+        do { return try library.createFolder(named: name, in: folder) } catch { message = error.localizedDescription }
+        return nil
+    }
+
+    func rename(_ url: URL, to name: String) { attempt { try library.rename(url, to: name) } }
+
+    func move(_ url: URL, to folder: URL) { attempt { try library.move([url], to: folder) } }
+
+    func delete(_ url: URL) {
         attempt {
-            if state.currentURL?.path == item.url.path { close() }
-            try library.delete(item.url, toTrash: false)
+            if state.currentURL?.moved(from: url, to: url) != nil { close() }
+            try library.delete(url, toTrash: false)
         }
     }
 
@@ -206,6 +223,24 @@ final class MobileModel: ObservableObject {
         watches = []
         // The library's changes are this model's too.
         library.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &watches)
+        library.onWillMove = { [weak self] url in
+            guard let self, state.isUsing(url) else { return }
+            state.flushPendingSave()
+            memory.remember(state)
+        }
+        library.onMove = { [weak self] old, new in
+            guard let self else { return }
+            state.fileMoved(from: old, to: new)
+            memory.moved(from: old, to: new)
+            path = path.map { $0.moved(from: old, to: new) ?? $0 }
+        }
+        // A folder being looked at may be deleted, or renamed on another
+        // device: back out to one that's still there.
+        library.$folders.dropFirst().receive(on: DispatchQueue.main).sink { [weak self, weak library] _ in
+            guard let self, let library else { return }
+            let left = path.prefix { library.nearestExisting($0).path == $0.path }
+            if left.count != path.count { path = Array(left) }
+        }.store(in: &watches)
     }
 
     private func found(iCloud folder: URL?) {
@@ -248,6 +283,7 @@ final class MobileModel: ObservableObject {
 
     private func use(_ folder: URL) {
         UserDefaults.standard.set(true, forKey: Self.usedICloudKey)
+        path = []
         library = Library(root: folder)
         memory = TuneMemory(root: folder)
         watch(library)
