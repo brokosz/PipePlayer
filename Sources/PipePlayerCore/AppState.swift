@@ -454,15 +454,7 @@ package final class AppState: ObservableObject {
             if fm.fileExists(atPath: newURL.path), !caseOnly, !newURL.isSameFile(as: oldURL) {
                 throw RenameError.nameTaken(name)
             }
-            if caseOnly {
-                // "msr" → "MSR": a case-insensitive disk sees the same name,
-                // so go by way of a temporary one.
-                let temp = oldURL.deletingLastPathComponent().appendingPathComponent(UUID().uuidString)
-                try fm.moveItem(at: oldURL, to: temp)
-                try fm.moveItem(at: temp, to: newURL)
-            } else {
-                try fm.moveItem(at: oldURL, to: newURL)
-            }
+            try FileAccess.move(oldURL, to: newURL)
             set.name = name
             setList = set
             currentURL = newURL
@@ -522,9 +514,13 @@ package final class AppState: ObservableObject {
     }
 
     private func writeSet() {
+        let known = fileVersion
+        if known != nil, isSet, let old = currentURL, !FileManager.default.fileExists(atPath: old.path), let now = whereFileWent() {
+            fileMoved(from: old, to: now)
+        }
         guard var set = setList, var url = currentURL else { return }
         var message: String?
-        if let known = fileVersion {
+        if let known {
             if !FileManager.default.fileExists(atPath: url.path) {
                 message = "“\(set.name)” had been deleted or moved somewhere else. It's saved again here, with your change."
             } else if let now = try? FileVersion(of: url), now != known {
@@ -539,6 +535,11 @@ package final class AppState: ObservableObject {
             }
         }
         do {
+            // Its folder may have gone with it.
+            let folder = url.deletingLastPathComponent()
+            if !FileManager.default.fileExists(atPath: folder.path) {
+                try FileAccess.write(folder) { try FileManager.default.createDirectory(at: $0, withIntermediateDirectories: true) }
+            }
             try FileAccess.write(url, options: .forReplacing) { url in
                 if isPack, let cached = cachedSetURL {
                     let saved = try SetPackage.save(set, relativeTo: cached, to: url)
@@ -573,8 +574,25 @@ package final class AppState: ObservableObject {
     private var isReloadWaiting = false
     private var stateWatch: AnyCancellable?
 
+    /// Finds the set's file if it, or its folder, is moved or renamed.
+    private var fileBookmark: Data?
+
     private func noteVersion() {
         fileVersion = currentURL.flatMap { try? FileVersion(of: $0) }
+        fileBookmark = currentURL.flatMap { try? $0.bookmarkData() }
+    }
+
+    /// Where Finder or another device moved the set's file. Nil when it's
+    /// been deleted, which the Trash counts as.
+    private func whereFileWent() -> URL? {
+        var isStale = false
+        guard let fileBookmark, let old = currentURL,
+              let url = try? URL(resolvingBookmarkData: fileBookmark, options: .withoutUI, relativeTo: nil, bookmarkDataIsStale: &isStale),
+              url.pathExtension.lowercased() == old.pathExtension.lowercased(),
+              !url.pathComponents.contains(where: { $0 == ".Trash" || $0 == ".Trashes" }),
+              FileManager.default.fileExists(atPath: url.path) else { return nil }
+        // Without the /private the system puts before /var.
+        return url.resolvingSymlinksInPath()
     }
 
     /// Loads the set again if something else has changed its file, keeping

@@ -59,7 +59,9 @@ package final class Library: ObservableObject {
                 url = file.deletingLastPathComponent().appendingPathComponent(String(name.dropFirst().dropLast(".icloud".count)))
                 isDownloaded = false
             } else if name.hasPrefix(".") {
-                files.skipDescendants()
+                // Only for a folder: after a file, such as Finder's .DS_Store,
+                // it's the next folder that would be skipped.
+                if (try? file.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true { files.skipDescendants() }
                 continue
             }
             let values = try? file.resourceValues(forKeys: Set(keys))
@@ -120,12 +122,32 @@ package final class Library: ObservableObject {
         items.count { LibraryFolder.isInside($0.url, folder) }
     }
 
+    /// How many files in `folder`, at any depth, aren't listed: sheet music,
+    /// recordings and so on. Looks on the disk, so not for every row.
+    package func otherFileCount(in folder: URL) -> Int {
+        guard let files = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.isDirectoryKey, .isPackageKey], options: .skipsPackageDescendants) else { return 0 }
+        var count = 0
+        for case let file as URL in files {
+            let isFolder = LibraryFolder.isFolder(file), name = file.lastPathComponent
+            if name.hasPrefix("."), !name.hasSuffix(".icloud") {
+                if isFolder { files.skipDescendants() }
+            } else if !isFolder {
+                count += 1
+            }
+        }
+        return max(0, count - itemCount(in: folder))
+    }
+
     /// `folder`, or if it's gone, the nearest one above it that's left.
+    /// Spelled as it's listed: most Macs' disks take "msr" for "MSR".
     package func nearestExisting(_ folder: URL) -> URL {
         var folder = folder
         while folder.path != root.path, LibraryFolder.isInside(folder, root) {
             var isDirectory: ObjCBool = false
-            if FileManager.default.fileExists(atPath: folder.path, isDirectory: &isDirectory), isDirectory.boolValue { return folder }
+            if FileManager.default.fileExists(atPath: folder.path, isDirectory: &isDirectory), isDirectory.boolValue {
+                return folders.first { $0.url.path == folder.path }?.url
+                    ?? folders.first { $0.url.path.lowercased() == folder.path.lowercased() }?.url ?? folder
+            }
             folder.deleteLastPathComponent()
         }
         return root
@@ -272,14 +294,25 @@ package final class Library: ObservableObject {
     /// Saves `set` and copies of its tunes as a new pack, numbered if the
     /// name's taken.
     nonisolated package static func createSet(_ set: SetList, relativeTo setURL: URL?, in folder: URL) throws -> URL {
-        let url = LibraryFolder.freeURL(for: "\(set.name).\(SetPackage.fileExtension)", in: folder)
-        var named = set
-        named.name = url.deletingPathExtension().lastPathComponent
-        let missing = try SetPackage.create(from: named, relativeTo: setURL, at: url)
-        guard missing.isEmpty else {
-            try? FileManager.default.removeItem(at: url)
-            throw SetPackage.PackageError.missingTunes(missing)
+        let fm = FileManager.default
+        let staging = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try fm.createDirectory(at: staging, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: staging) }
+        var attempts = 0
+        while true {
+            let url = LibraryFolder.freeURL(for: "\(set.name).\(SetPackage.fileExtension)", in: folder)
+            var named = set
+            named.name = url.deletingPathExtension().lastPathComponent
+            let made = staging.appendingPathComponent(url.lastPathComponent)
+            let missing = try SetPackage.create(from: named, relativeTo: setURL, at: made)
+            guard missing.isEmpty else { throw SetPackage.PackageError.missingTunes(missing) }
+            do {
+                try FileAccess.write(url) { try fm.moveItem(at: made, to: $0) }
+                return url
+            } catch CocoaError.fileWriteFileExists where attempts < 50 {
+                // Something else, iCloud perhaps, took the name meanwhile.
+                attempts += 1
+            }
         }
-        return url
     }
 }

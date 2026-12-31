@@ -98,6 +98,7 @@ private struct LibraryBrowser: View {
         } message: { rows in
             Text(SpokenText.deleteWarning(
                 itemCount: rows.count == 1 && !rows[0].isFolder ? nil : rows.reduce(0) { $0 + ($1.isFolder ? $1.itemCount : 1) },
+                otherFileCount: rows.reduce(0) { $0 + ($1.isFolder ? library.otherFileCount(in: $1.url) : 0) },
                 isInICloud: true, toTrash: true
             ))
         }

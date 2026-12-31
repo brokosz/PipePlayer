@@ -85,7 +85,8 @@ struct LibraryList: View {
         switch model.shown {
         case .all: return "No Tunes Yet"
         case .recent: return "Nothing Opened Lately"
-        case .folder: return "Empty Folder"
+        case .folder(let path):
+            return SpokenText.emptyFolder(otherFileCount: library.otherFileCount(in: URL(fileURLWithPath: path)))
         }
     }
 }

@@ -191,4 +191,12 @@ struct MacLibraryTests {
         #expect(mac.sidebar.first?.children?.map(\.name) == ["Old"])
         #expect(mac.sidebar.first?.children?.first?.children == nil)
     }
+
+    @Test func aSearchResultDroppedOnTheResultsStaysPut() async throws {
+        await start()
+        mac.shown = .folder(file("Reels"))
+        mac.search = "Air"
+        await mac.take([file("Air.abc")], into: nil)
+        #expect(FileManager.default.fileExists(atPath: file("Air.abc").path))
+    }
 }

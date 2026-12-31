@@ -57,7 +57,11 @@ package enum Importer {
 
         var found = false, added: [URL] = [], problems: [String] = []
         func copy(_ source: URL, into parent: URL) throws {
-            let folder = parent.appendingPathComponent(source.lastPathComponent, isDirectory: true)
+            // One that differs only by case is the same folder on most Macs.
+            let name = source.lastPathComponent
+            let there = (try? FileManager.default.contentsOfDirectory(atPath: parent.path)) ?? []
+            let same = there.contains(name) ? name : there.first { $0.lowercased() == name.lowercased() }
+            let folder = parent.appendingPathComponent(same ?? name, isDirectory: true)
             let children = try FileManager.default.contentsOfDirectory(at: source, includingPropertiesForKeys: [.isDirectoryKey, .isPackageKey], options: .skipsHiddenFiles)
                 .sorted { $0.lastPathComponent < $1.lastPathComponent }
             for child in children {
@@ -69,7 +73,9 @@ package enum Importer {
                     let ext = child.pathExtension.lowercased()
                     guard Library.fileExtensions.contains(ext) else { continue }
                     found = true
-                    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                    if !FileManager.default.fileExists(atPath: folder.path) {
+                        try FileAccess.write(folder) { try FileManager.default.createDirectory(at: $0, withIntermediateDirectories: true) }
+                    }
                     // Only what's in the folder itself counts as the same file:
                     // one elsewhere in the library would leave a gap here.
                     let before = LibraryFolder.takenNames(in: folder)

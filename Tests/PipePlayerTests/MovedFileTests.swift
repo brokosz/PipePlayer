@@ -157,4 +157,44 @@ struct MovedFileTests {
         #expect(again.engine.tempo == 72)
         #expect(again.harmonyURLs.map(\.lastPathComponent) == ["Seconds.abc"])
     }
+
+    // MARK: - Moved by something else: Finder, or another device
+
+    @Test func anOpenSetIsSavedWhereItsFolderWent() throws {
+        try writeTune("Air", to: file("Sets/Air.abc"))
+        var set = SetList(name: "MSR", entries: [])
+        set.append(file("Reels/Reel.abc"), relativeTo: nil)
+        state.open(url: try Library.createSet(set, relativeTo: nil, in: file("Sets")))
+        try FileManager.default.moveItem(at: file("Sets"), to: file("Competition"))
+        state.engine.tempo = 91
+        state.flushPendingSave()
+        #expect(state.errorMessage == nil)
+        #expect(state.currentURL?.path == file("Competition/MSR.pipepack").path)
+        #expect(!FileManager.default.fileExists(atPath: file("Sets").path))
+        let again = AppState(recents: scratchRecents())
+        again.open(url: file("Competition/MSR.pipepack"))
+        #expect(again.setList?.entries.first?.tempo == 91)
+    }
+
+    @Test func anOpenSetIsSavedAgainWhenItsFolderIsDeleted() throws {
+        var set = SetList(name: "MSR", entries: [])
+        set.append(file("Reels/Reel.abc"), relativeTo: nil)
+        try FileManager.default.createDirectory(at: file("Sets"), withIntermediateDirectories: true)
+        state.open(url: try Library.createSet(set, relativeTo: nil, in: file("Sets")))
+        try FileManager.default.removeItem(at: file("Sets"))
+        state.engine.tempo = 91
+        state.flushPendingSave()
+        #expect(state.errorMessage?.contains("saved again here") == true)
+        #expect(FileManager.default.fileExists(atPath: file("Sets/MSR.pipepack").path))
+    }
+
+    @Test func aSetInTheTrashIsNotSavedThere() throws {
+        let url = try openSet()
+        try FileManager.default.createDirectory(at: file(".Trash"), withIntermediateDirectories: true)
+        try FileManager.default.moveItem(at: url, to: file(".Trash/MSR.pipepack"))
+        state.engine.tempo = 91
+        state.flushPendingSave()
+        #expect(state.currentURL?.path == url.path)
+        #expect(FileManager.default.fileExists(atPath: url.path))
+    }
 }

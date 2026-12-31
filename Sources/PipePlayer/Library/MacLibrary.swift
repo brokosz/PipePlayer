@@ -276,13 +276,13 @@ final class MacLibrary: ObservableObject {
     func take(_ urls: [URL], into folder: URL?) async {
         guard let library else { return }
         let ours = urls.filter { LibraryFolder.isInside($0, library.root) }
-        // The list of a folder is that folder. One of everything isn't
-        // anywhere, so there's nowhere to move to.
+        // The list of a folder is that folder. One of everything, or of what
+        // a search found, isn't anywhere, so there's nowhere to move to.
         var target = folder
-        if target == nil, case .folder(let path) = shown { target = URL(fileURLWithPath: path) }
+        if target == nil, search.isEmpty, case .folder(let path) = shown { target = URL(fileURLWithPath: path) }
         if let target, !ours.isEmpty { move(ours.map { LibraryFolder.respelled($0, under: library.root) }, to: target) }
         let others = urls.filter { !LibraryFolder.isInside($0, library.root) }
-        if !others.isEmpty { await add(others, to: target ?? library.root) }
+        if !others.isEmpty { await add(others, to: target ?? currentFolder ?? library.root) }
     }
 
     func add(_ urls: [URL], to folder: URL) async {

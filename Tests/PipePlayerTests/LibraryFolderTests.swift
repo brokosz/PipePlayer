@@ -339,4 +339,76 @@ struct LibraryWordingTests {
         #expect(SpokenText.folderRow("Jigs", itemCount: 1) == "Jigs, folder, 1 item")
         #expect(SpokenText.folderRow("Jigs", itemCount: 0) == "Jigs, folder, empty")
     }
+
+    // MARK: Other files
+
+    @Test func filesPipePlayerCantOpenAreCounted() throws {
+        let root = try scratchFolder(), folder = root.appendingPathComponent("Band")
+        try writeTune("Reel", to: folder.appendingPathComponent("Reel.abc"))
+        try writeTune("Jig", to: folder.appendingPathComponent("Jigs/Jig.abc"))
+        for name in ["Music.pdf", "Jigs/Take 1.m4a", "Jigs/.Take 2.m4a.icloud", ".DS_Store"] {
+            try Data().write(to: folder.appendingPathComponent(name))
+        }
+        let library = Library(root: root)
+        #expect(library.itemCount(in: folder) == 2)
+        #expect(library.otherFileCount(in: folder) == 3)
+    }
+
+    @Test func deletingSaysWhatElseGoes() {
+        #expect(SpokenText.deleteWarning(itemCount: 12, otherFileCount: 3, isInICloud: true)
+            == "It has 12 tunes and sets in it, and 3 files PipePlayer can't open. This removes them from all your devices.")
+        #expect(SpokenText.deleteWarning(itemCount: 0, otherFileCount: 1, isInICloud: false)
+            == "It has 1 file in it PipePlayer can't open. This removes it from this device.")
+        #expect(SpokenText.deleteWarning(itemCount: 0, otherFileCount: 2, isInICloud: true, toTrash: true)
+            == "It has 2 files in it PipePlayer can't open. This moves them to the Trash and removes them from all your devices.")
+    }
+
+    @Test func aFolderWithOnlyOtherFilesIsntCalledEmpty() {
+        #expect(SpokenText.emptyFolder(otherFileCount: 0) == "Empty Folder")
+        #expect(SpokenText.emptyFolder(otherFileCount: 1) == "1 File PipePlayer Can't Open")
+        #expect(SpokenText.emptyFolder(otherFileCount: 3) == "3 Files PipePlayer Can't Open")
+    }
+
+    /// Finder leaves a .DS_Store in the folders it shows.
+    @Test func aHiddenFileDoesntHideTheFolderAfterIt() throws {
+        let root = try scratchFolder()
+        for folder in ["Jigs", "Marches", "Reels"] {
+            try writeTune("a", to: root.appendingPathComponent("\(folder)/Grade 4/A.abc"))
+            try Data().write(to: root.appendingPathComponent("\(folder)/.DS_Store"))
+        }
+        try Data().write(to: root.appendingPathComponent(".DS_Store"))
+        #expect(Library(root: root).items.count == 3)
+    }
+
+    // MARK: Names that differ only by case
+
+    @Test func aFolderIsFoundHoweverItsNameIsCapitalized() throws {
+        let root = try scratchFolder()
+        try writeTune("a", to: root.appendingPathComponent("MSR/A.abc"))
+        let library = Library(root: root)
+        try #require(fm.fileExists(atPath: root.appendingPathComponent("msr").path))
+        #expect(library.nearestExisting(root.appendingPathComponent("msr")).path == root.appendingPathComponent("MSR").path)
+    }
+
+    @Test func anAddedFolderJoinsOneCapitalizedDifferently() throws {
+        let root = try scratchFolder(), outside = try scratchFolder().appendingPathComponent("marches")
+        try writeTune("a", to: root.appendingPathComponent("Marches/A.abc"))
+        try writeTune("b", to: outside.appendingPathComponent("B.abc"))
+        let added = try Importer.importFolder(at: outside, into: root, library: root).added
+        #expect(added.map(\.path) == [root.appendingPathComponent("Marches/B.abc").path])
+        #expect(Library(root: root).items(in: root.appendingPathComponent("Marches")).count == 2)
+    }
+
+    // MARK: Two at once
+
+    @Test func setsMadeAtTheSameMomentAreAllKept() async throws {
+        let root = try scratchFolder()
+        let making = (0..<12).map { _ in
+            Task.detached { try Library.createSet(SetList(name: "MSR", entries: []), relativeTo: nil, in: root) }
+        }
+        var made: Set<String> = []
+        for task in making { made.insert(try await task.value.lastPathComponent) }
+        #expect(made.count == 12)
+        #expect(Library(root: root).items.count == 12)
+    }
 }

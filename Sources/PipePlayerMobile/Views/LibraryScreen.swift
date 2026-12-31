@@ -86,7 +86,11 @@ struct LibraryScreen: View {
         ) { target in
             Button("Delete", role: .destructive) { model.delete(target.url) }
         } message: { target in
-            Text(SpokenText.deleteWarning(itemCount: target.itemCount, isInICloud: model.isInICloud))
+            Text(SpokenText.deleteWarning(
+                itemCount: target.itemCount,
+                otherFileCount: target.itemCount == nil ? 0 : library.otherFileCount(in: target.url),
+                isInICloud: model.isInICloud
+            ))
         }
         .sheet(item: $moving) { MoveToSheet(target: $0, model: model, library: library) }
         .modifier(NameAlert(title: "New Folder", action: "Create", isPresented: $isNamingFolder, name: $name) {
@@ -112,7 +116,7 @@ struct LibraryScreen: View {
             Section("Tunes and Sets") { ForEach(items) { row($0, showsFolder: false) } }
         }
         if folders.isEmpty, items.isEmpty {
-            ContentUnavailableView("Empty Folder", systemImage: "folder", description: Text("Touch and hold a tune or set anywhere in the library to move it here, or add files with +."))
+            ContentUnavailableView(SpokenText.emptyFolder(otherFileCount: library.otherFileCount(in: here)), systemImage: "folder", description: Text("Touch and hold a tune or set anywhere in the library to move it here, or add files with +."))
                 .listRowSeparator(.hidden)
         }
     }
