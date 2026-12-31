@@ -176,11 +176,11 @@ expired won't launch.
 The Mac App Store build's profiles are Xcode's to manage. Archiving needs a
 development one, good for a year and only for Macs on the team's device list.
 On a new Mac, or after a year, build once with these flags (archiving can't
-add the Mac), then use `scripts/mac_app_store.sh`:
+add the Mac), then use `scripts/app_store.sh mac`:
 
 ```bash
 xcodebuild -project iOS/PipePlayer.xcodeproj -scheme "PipePlayer Mac" \
-  -destination "platform=macOS" -derivedDataPath .build/mac-store \
+  -destination "platform=macOS" -derivedDataPath .build/store-mac \
   -allowProvisioningUpdates -allowProvisioningDeviceRegistration build
 ```
 
