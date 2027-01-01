@@ -117,6 +117,9 @@ launches, stored locally on your Mac.
 
 ## Support
 
+For help, email [support@pipeplayer.app](mailto:support@pipeplayer.app) or
+[open an issue](https://github.com/brokosz/PipePlayer/issues).
+
 PipePlayer is free and staying that way. If you use it and it's earned a
 spot in your practice, you can [buy me a coffee on Ko-fi](https://ko-fi.com/brokosz).
 
