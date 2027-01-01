@@ -259,7 +259,7 @@ struct MetronomeEngineTests {
         engine.load(segments: [short])
         engine.play()
         defer { engine.stop() }
-        try await Task.sleep(for: .milliseconds(300))
+        try await eventually { engine.currentTime > 0 }
         engine.tempo = 600
         #expect(engine.playbackAnchorOffset > 0)
     }

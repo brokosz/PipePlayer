@@ -72,6 +72,7 @@ struct AccessibilityTests {
         window.contentView = NSHostingView(rootView: ContentView(state: state))
         window.orderFront(nil)
         defer { window.close() }
+        try await eventually { AccessibilityTree(window).first(labelled: "Instrument") != nil }
         try await settle()
         try await body(state, window)
     }
@@ -119,10 +120,11 @@ struct AccessibilityTests {
         window.contentView = NSHostingView(rootView: ContentView(state: state, library: library))
         window.orderFront(nil)
         defer { window.close() }
+        try await eventually { AccessibilityTree(window).first(labelled: "Instrument") != nil }
         try await settle()
         #expect(AccessibilityTree(window).first(labelled: "Search the library") == nil)
         library.isShown = true
-        try await settle()
+        try await eventually { AccessibilityTree(window).first(labelled: "Back to Library") != nil }
         let tree = AccessibilityTree(window)
         for name in ["Search the library", "Add to the library", "Back to Library", "Play"] {
             #expect(tree.first(labelled: name) != nil, "no \(name)")
@@ -180,7 +182,7 @@ struct AccessibilityTests {
             state.engine.seek(to: 0)
             #expect(second.perform("Loop up to here"))
             #expect(state.engine.loopedParts == 0...1)
-            try await settle()
+            try await eventually { AccessibilityTree(window).first(labelled: "Loop")?.value == "2 parts" }
             tree = AccessibilityTree(window)
             #expect(tree.first(.button, labelled: "Part 1 of 2, repeated")?.value == "current, looping")
             #expect(tree.first(labelled: "Loop")?.value == "2 parts")
@@ -194,7 +196,7 @@ struct AccessibilityTests {
             let composer = try #require(tree.first(.button, labelled: "Composer"))
             #expect(composer.value == "none")
             #expect(composer.press())
-            try await settle()
+            try await eventually { AccessibilityTree(window).first(.textField, labelled: "Composer") != nil }
             #expect(AccessibilityTree(window).first(.textField, labelled: "Composer") != nil)
         }
     }

@@ -406,7 +406,7 @@ struct PlaybackEngineTests {
         let harmony = { engine.events.first { $0.kind == .noteOn && $0.note == Pitch.lowA.rawValue }?.velocity }
         #expect(harmony() == UInt8((Double(MIDIEventBuilder.defaultVelocity) * 0.5).rounded()))
         settings.harmonyLevel = 0.2
-        try await Task.sleep(for: .milliseconds(400))
+        try await eventually { harmony() == UInt8((Double(MIDIEventBuilder.defaultVelocity) * 0.2).rounded()) }
         #expect(harmony() == UInt8((Double(MIDIEventBuilder.defaultVelocity) * 0.2).rounded()))
         settings.volume = 0.3
         #expect(engine.volume == 0.3)
@@ -570,7 +570,7 @@ struct PlaybackEngineTests {
         defer { engine.stop() }
         settings.source = .soundFont(path: Self.systemDLS)
         let immediate = spy.droneStarts
-        try await Task.sleep(for: .milliseconds(300))
+        try await eventually { spy.droneStarts > immediate }
         #expect(spy.droneStarts > immediate)
     }
 
@@ -598,7 +598,7 @@ struct PlaybackEngineTests {
         settings.source = .plugin(plugin)
         try #require(held.completions.count == 1)
         held.completions[0](nil, NSError(domain: "test", code: 1))
-        try await Task.sleep(for: .milliseconds(100))
+        try await eventually { settings.problem != nil }
         #expect(engine.appliedSource == .builtIn)
         #expect(!engine.isLoadingAudioUnit)
         #expect(settings.problem?.contains(plugin.name) == true)
@@ -613,7 +613,7 @@ struct PlaybackEngineTests {
         settings.source = .plugin(try Self.applePlugin())
         try #require(held.completions.count == 1)
         held.completions[0](AVAudioUnitSampler(), nil)
-        try await Task.sleep(for: .milliseconds(100))
+        try await eventually { engine.hostedComponent != nil }
         try #require(engine.hostedComponent != nil)
         spy.stops = 0
         engine.stop()
@@ -644,7 +644,9 @@ struct PlaybackEngineTests {
         let before = engine.eventRebuilds
         for level in stride(from: 0.1, through: 0.6, by: 0.1) { settings.harmonyLevel = level }
         #expect(engine.eventRebuilds == before)
-        try await Task.sleep(for: .milliseconds(400))
+        try await eventually { engine.eventRebuilds > before }
+        // Long enough for a second one to show.
+        try await Task.sleep(for: .milliseconds(300))
         #expect(engine.eventRebuilds == before + 1)
     }
 
@@ -659,7 +661,7 @@ struct PlaybackEngineTests {
             settings.source = .soundFont(path: Self.systemDLS)
             #expect(engine.appliedSource == .builtIn)
         }
-        try await Task.sleep(for: .milliseconds(50))
+        try await eventually { engine.appliedSource == .soundFont(path: Self.systemDLS) }
         #expect(engine.appliedSource == .soundFont(path: Self.systemDLS))
     }
 
