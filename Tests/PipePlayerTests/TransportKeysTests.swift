@@ -124,7 +124,7 @@ struct TransportKeysTests {
         state.window = window
         OpenTabs.shared.register(state)
         defer { OpenTabs.shared.unregister(state); window.close() }
-        try await Task.sleep(for: .milliseconds(300))
+        try await eventually { window.contentView.flatMap { textField(in: $0) } != nil }
         func press(_ keyCode: UInt16, isRepeat: Bool = false) -> Bool {
             TransportKeys.handle(keyCode: keyCode, modifiers: [], isRepeat: isRepeat, windowNumber: window.windowNumber)
         }
@@ -143,7 +143,7 @@ struct TransportKeysTests {
         #expect(state.engine.currentTime == 4)
 
         (window.firstResponder as? NSTextView)?.insertNewline(nil)
-        try await Task.sleep(for: .milliseconds(300))
+        try await eventually { !(window.firstResponder is NSTextView) }
         #expect(press(124))
         #expect(state.engine.currentTime == 8)
 

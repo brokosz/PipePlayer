@@ -406,7 +406,7 @@ struct PlaybackEngineTests {
         let harmony = { engine.events.first { $0.kind == .noteOn && $0.note == Pitch.lowA.rawValue }?.velocity }
         #expect(harmony() == UInt8((Double(MIDIEventBuilder.defaultVelocity) * 0.5).rounded()))
         settings.harmonyLevel = 0.2
-        try await Task.sleep(for: .milliseconds(400))
+        try await eventually { harmony() == UInt8((Double(MIDIEventBuilder.defaultVelocity) * 0.2).rounded()) }
         #expect(harmony() == UInt8((Double(MIDIEventBuilder.defaultVelocity) * 0.2).rounded()))
         settings.volume = 0.3
         #expect(engine.volume == 0.3)
@@ -447,6 +447,114 @@ struct PlaybackEngineTests {
         }
     }
 
+    /// What a group of samplers was doing at once, across threads.
+    final class SamplerTraffic: @unchecked Sendable {
+        private let lock = NSLock()
+        private var loading = 0, begun = 0, overlaps = 0, releases = 0, releasesMidLoad = 0
+        var loadsBegun: Int { lock.withLock { begun } }
+        var loadsInProgress: Int { lock.withLock { loading } }
+        var overlappingLoads: Int { lock.withLock { overlaps } }
+        var released: Int { lock.withLock { releases } }
+        var releasedMidLoad: Int { lock.withLock { releasesMidLoad } }
+
+        func load() {
+            lock.withLock {
+                if loading > 0 { overlaps += 1 }
+                loading += 1
+                begun += 1
+            }
+            Thread.sleep(forTimeInterval: 0.1)
+            lock.withLock { loading -= 1 }
+        }
+
+        func release() {
+            lock.withLock {
+                releases += 1
+                if loading > 0 { releasesMidLoad += 1 }
+            }
+        }
+    }
+
+    /// Loads nothing, slowly, so a collision is recorded instead of crashing.
+    final class TrafficSpySampler: AVAudioUnitSampler, @unchecked Sendable {
+        var traffic: SamplerTraffic?
+        override func loadSoundBankInstrument(at url: URL, program: UInt8, bankMSB: UInt8, bankLSB: UInt8) throws {
+            traffic?.load()
+        }
+        deinit { traffic?.release() }
+    }
+
+    private func trafficEngine(_ traffic: SamplerTraffic) -> PlaybackEngine {
+        // Drained here, so the engine is left holding the only reference.
+        autoreleasepool {
+            let spy = TrafficSpySampler()
+            spy.traffic = traffic
+            let engine = PlaybackEngine(settings: SoundSettings(defaults: SoundSettingsTests.scratch()), sampler: spy)
+            engine.load(voices: [voice(timeSignature: "2/4", tempo: 240)])
+            return engine
+        }
+    }
+
+    /// Exports from `engine`, running `body` on the main thread while the
+    /// export is loading its instrument on its own.
+    private func duringExportsLoad(of engine: PlaybackEngine, _ traffic: SamplerTraffic, _ body: () -> Void) async throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".wav")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let before = traffic.loadsBegun
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            engine.exportAudio(to: url, format: .wav) { continuation.resume(with: $0) }
+            let deadline = Date().addingTimeInterval(10)
+            while traffic.loadsBegun == before, Date() < deadline { usleep(1000) }
+            #expect(traffic.loadsInProgress == 1)
+            body()
+        }
+    }
+
+    // CoreAudio shares loaded banks between samplers without locking, so one
+    // tab loading during another's export trapped inside CoreAudio.
+    @Test func anotherTabsLoadWaitsForAnExportsLoad() async throws {
+        let traffic = SamplerTraffic()
+        let exporting = trafficEngine(traffic), other = trafficEngine(traffic)
+        let before = traffic.loadsBegun
+        try await duringExportsLoad(of: exporting, traffic) { other.restoreInstrument(program: 42) }
+        #expect(traffic.loadsBegun == before + 2)
+        #expect(traffic.overlappingLoads == 0)
+    }
+
+    // Freeing a sampler lets go of its bank, which a load may be reading.
+    @Test func closingATabWaitsForAnExportsLoad() async throws {
+        let traffic = SamplerTraffic()
+        let exporting = trafficEngine(traffic)
+        var closing: PlaybackEngine? = trafficEngine(traffic)
+        try await duringExportsLoad(of: exporting, traffic) {
+            #expect(closing != nil)
+            closing = nil
+            #expect(traffic.released == 1)
+        }
+        #expect(traffic.releasedMidLoad == 0)
+    }
+
+    // The real sampler: starting one engine while another stops trapped
+    // inside CoreAudio too. A regression ends the whole test run (signal 5).
+    @Test func exportsInTwoTabsAtOnceBothFinish() async {
+        for _ in 0..<20 {
+            let engines = [PlaybackEngine(), PlaybackEngine()]
+            var results: [Result<Void, Error>] = []
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                for engine in engines {
+                    engine.load(voices: [voice(timeSignature: "2/4", tempo: 240)])
+                    let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".wav")
+                    engine.exportAudio(to: url, format: .wav) { result in
+                        try? FileManager.default.removeItem(at: url)
+                        results.append(result)
+                        if results.count == engines.count { continuation.resume() }
+                    }
+                }
+            }
+            #expect(results.allSatisfy { (try? $0.get()) != nil })
+        }
+    }
+
     // The sampler drops note-ons sent in the first render cycle or so after
     // loadSoundBankInstrument reloads it. Melody notes recover on the next
     // note; the held drone stayed silent (switching SoundFont mid-tune
@@ -455,14 +563,14 @@ struct PlaybackEngineTests {
     @Test func droneIsResentOnceANewSoundFontHasSettled() async throws {
         let settings = SoundSettings(defaults: SoundSettingsTests.scratch())
         let spy = DroneSpySampler()
-        let engine = PlaybackEngine(settings: settings, sampler: spy)
+        let engine = PlaybackEngine(settings: settings, sampler: spy, coordinator: PlaybackCoordinator())
         engine.load(voices: [voice(timeSignature: "4/4", tempo: 30)])
         engine.isDroneEnabled = true
         engine.play()
         defer { engine.stop() }
         settings.source = .soundFont(path: Self.systemDLS)
         let immediate = spy.droneStarts
-        try await Task.sleep(for: .milliseconds(300))
+        try await eventually { spy.droneStarts > immediate }
         #expect(spy.droneStarts > immediate)
     }
 
@@ -490,7 +598,7 @@ struct PlaybackEngineTests {
         settings.source = .plugin(plugin)
         try #require(held.completions.count == 1)
         held.completions[0](nil, NSError(domain: "test", code: 1))
-        try await Task.sleep(for: .milliseconds(100))
+        try await eventually { settings.problem != nil }
         #expect(engine.appliedSource == .builtIn)
         #expect(!engine.isLoadingAudioUnit)
         #expect(settings.problem?.contains(plugin.name) == true)
@@ -505,7 +613,7 @@ struct PlaybackEngineTests {
         settings.source = .plugin(try Self.applePlugin())
         try #require(held.completions.count == 1)
         held.completions[0](AVAudioUnitSampler(), nil)
-        try await Task.sleep(for: .milliseconds(100))
+        try await eventually { engine.hostedComponent != nil }
         try #require(engine.hostedComponent != nil)
         spy.stops = 0
         engine.stop()
@@ -536,7 +644,9 @@ struct PlaybackEngineTests {
         let before = engine.eventRebuilds
         for level in stride(from: 0.1, through: 0.6, by: 0.1) { settings.harmonyLevel = level }
         #expect(engine.eventRebuilds == before)
-        try await Task.sleep(for: .milliseconds(400))
+        try await eventually { engine.eventRebuilds > before }
+        // Long enough for a second one to show.
+        try await Task.sleep(for: .milliseconds(300))
         #expect(engine.eventRebuilds == before + 1)
     }
 
@@ -551,7 +661,7 @@ struct PlaybackEngineTests {
             settings.source = .soundFont(path: Self.systemDLS)
             #expect(engine.appliedSource == .builtIn)
         }
-        try await Task.sleep(for: .milliseconds(50))
+        try await eventually { engine.appliedSource == .soundFont(path: Self.systemDLS) }
         #expect(engine.appliedSource == .soundFont(path: Self.systemDLS))
     }
 

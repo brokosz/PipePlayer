@@ -29,7 +29,7 @@ struct StartsAudioOnPlayTests {
             title: "T", composer: nil, tempo: 60, timeSignature: "4/4",
             parts: [TunePart(measures: [Measure(notes: (0..<64).map { NoteEvent(pitch: $0 % 2 == 0 ? .b : .e, duration: 0.25, embellishment: nil) })])]
         )
-        let engine = PlaybackEngine(settings: settings, startsAudioOnPlay: true)
+        let engine = PlaybackEngine(settings: settings, startsAudioOnPlay: true, coordinator: PlaybackCoordinator())
         engine.load(voices: [Voice(id: "melody", name: "Melody", tune: tune, displayTempoScaleFactor: 1)])
         return engine
     }

@@ -10,7 +10,7 @@ struct MetronomeEngineTests {
     private let metronome = MetronomeSettings(defaults: SoundSettingsTests.scratch())
 
     private func makeEngine() -> PlaybackEngine {
-        PlaybackEngine(settings: SoundSettings(defaults: SoundSettingsTests.scratch()), metronome: metronome)
+        PlaybackEngine(settings: SoundSettings(defaults: SoundSettingsTests.scratch()), metronome: metronome, coordinator: PlaybackCoordinator())
     }
 
     private func voice(_ meter: String, _ bars: [[Double]], id: String = "m") -> Voice {
@@ -259,7 +259,7 @@ struct MetronomeEngineTests {
         engine.load(segments: [short])
         engine.play()
         defer { engine.stop() }
-        try await Task.sleep(for: .milliseconds(300))
+        try await eventually { engine.currentTime > 0 }
         engine.tempo = 600
         #expect(engine.playbackAnchorOffset > 0)
     }

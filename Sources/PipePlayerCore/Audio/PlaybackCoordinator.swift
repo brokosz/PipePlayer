@@ -15,7 +15,9 @@ package final class PlaybackCoordinator: @unchecked Sendable {
 
     private weak var activeEngine: PlaybackEngine?
 
-    private init() {}
+    /// The app only uses `shared`. Tests that wait while a tune plays make
+    /// their own, or a tune started by a test running alongside stops theirs.
+    package init() {}
 
     package func willStartPlaying(_ engine: PlaybackEngine) {
         if let activeEngine, activeEngine !== engine {

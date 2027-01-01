@@ -47,7 +47,11 @@ struct MediaKeyRoutingTests {
 
         second.play()
         second.stop()
+        #expect(router.target === second)
         router.unregister(second)
-        #expect(router.target === first)
+        // Not "is first": the router is app-wide, and suites running
+        // alongside have tabs in it too.
+        #expect(router.target != nil)
+        #expect(router.target !== second)
     }
 }
