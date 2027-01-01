@@ -47,6 +47,14 @@ package final class RecentTunes: ObservableObject {
         save()
     }
 
+    /// Moved in the library: `old` may be a folder holding some of these.
+    package func moved(from old: URL, to new: URL) {
+        let list = urls.map { $0.moved(from: old, to: new) ?? $0 }
+        guard list != urls else { return }
+        urls = list
+        save()
+    }
+
     package func clear() {
         urls = []
         save()
@@ -75,6 +83,27 @@ package final class RecentTunes: ObservableObject {
 }
 
 extension URL {
+    /// Where this is once `old`, a file or a folder it's in, has moved to
+    /// `new`. Nil if it's neither.
+    package func moved(from old: URL, to new: URL) -> URL? {
+        for (path, base) in [
+            (Self.plainComponents(standardizedFileURL), Self.plainComponents(old.standardizedFileURL)),
+            (Self.plainComponents(resolvingSymlinksInPath()), Self.plainComponents(old.resolvingSymlinksInPath())),
+        ] where path.starts(with: base) {
+            return path.dropFirst(base.count).reduce(new) { $0.appendingPathComponent($1) }
+        }
+        return nil
+    }
+
+    /// Without the /private that /var and /tmp are really in. The system
+    /// answers either way, and only takes it off itself while the file's
+    /// there, which one that has moved isn't.
+    private static func plainComponents(_ url: URL) -> [String] {
+        let parts = url.pathComponents
+        guard parts.count > 2, parts[1] == "private", ["var", "tmp", "etc"].contains(parts[2]) else { return parts }
+        return [parts[0]] + parts.dropFirst(2)
+    }
+
     /// By file identity, not path string — a resolved bookmark can come
     /// back spelled differently (symlinks, case) than the URL it was made
     /// from.

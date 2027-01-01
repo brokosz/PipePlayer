@@ -104,6 +104,48 @@ struct AccessibilityTests {
         }
     }
 
+    @Test func theLibraryPaneIsInTheWindowAndItsControlsAreNamed() async throws {
+        AccessibilityTree.turnOn()
+        let root = try scratchFolder()
+        try writeTune("Air", to: root.appendingPathComponent("Air.abc"))
+        try writeTune("Reel", to: root.appendingPathComponent("Reels/Reel.abc"))
+        let library = MacLibrary(usesTrash: false, defaults: UserDefaults(suiteName: UUID().uuidString)!, recents: scratchRecents())
+        await library.look { root }
+        library.enter(root.appendingPathComponent("Reels"))
+        let state = AppState(recents: scratchRecents())
+        state.open(url: root.appendingPathComponent("Air.abc"))
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: ContentView(state: state, library: library))
+        window.orderFront(nil)
+        defer { window.close() }
+        try await settle()
+        #expect(AccessibilityTree(window).first(labelled: "Search the library") == nil)
+        library.isShown = true
+        try await settle()
+        let tree = AccessibilityTree(window)
+        for name in ["Search the library", "Add to the library", "Back to Library", "Play"] {
+            #expect(tree.first(labelled: name) != nil, "no \(name)")
+        }
+        let content = try #require(window.contentView)
+        let list = try #require(table(in: content))
+        // Under its heading.
+        let row = try #require(list.rowView(atRow: 1, makeIfNecessary: true))
+        #expect(AccessibilityTree(under: row).elements.contains { $0.label + $0.value == "Reel, tune" })
+        #expect(tree.first(labelled: "Back to Library")?.press() == true)
+        #expect(library.folderPath == nil)
+        // As narrow as it can be, the player still has what it needs.
+        #expect(content.fittingSize.width >= 480 + library.width)
+
+        guard let screen = window.screen?.visibleFrame, screen.width > 1200 else { return }
+        window.setFrame(NSRect(x: screen.maxX - 850, y: screen.minY, width: 800, height: 600), display: false)
+        library.show(false)
+        try await settle()
+        #expect(window.frame.width == 800 - library.width && window.frame.maxX == screen.maxX - 50)
+        library.show(true)
+        #expect(window.frame.width == 800 && window.frame.maxX == screen.maxX - 50)
+    }
+
     @Test func theTransportSaysWhatItIsAndHowItIsSet() async throws {
         try await withWindow(set: false) { state, window in
             let tree = AccessibilityTree(window)

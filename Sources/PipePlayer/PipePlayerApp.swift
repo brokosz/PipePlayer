@@ -43,6 +43,10 @@ public struct PipePlayerApp: App {
                 Divider()
                 CloseTuneMenuCommand()
             }
+            CommandGroup(before: .sidebar) {
+                LibraryMenuCommand()
+                Divider()
+            }
             // Replaces the stock "PipePlayer Help", which only says there's
             // no help book.
             CommandGroup(replacing: .help) {
@@ -73,6 +77,7 @@ enum Links {
 private struct AppMenuCommands: View {
     @FocusedObject private var appState: AppState?
     @ObservedObject private var recents = RecentTunes.shared
+    @ObservedObject private var library = MacLibrary.shared
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
@@ -99,6 +104,13 @@ private struct AppMenuCommands: View {
             AppState.chooseTuneFiles().forEach(open)
         }
         .keyboardShortcut("o", modifiers: .command)
+
+        Button("Add to Library") {
+            guard let appState else { return }
+            library.show(true)
+            Task { await library.add(appState) }
+        }
+        .disabled(!library.canAdd(appState))
 
         Button("Add Harmony…") {
             guard let appState else { return }
@@ -147,6 +159,24 @@ private struct AppMenuCommands: View {
     /// appear.
     private func open(_ url: URL) {
         TuneOpener.open(url, from: appState) { openWindow(id: "main") }
+    }
+}
+
+private struct LibraryMenuCommand: View {
+    @ObservedObject private var library = MacLibrary.shared
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Button(library.isShown ? "Hide Library" : "Show Library") {
+            if OpenTabs.shared.hasTabs {
+                library.show(!library.isShown)
+            } else {
+                // No window to show it in, so it's a window that's wanted.
+                library.show(true)
+                openWindow(id: "main")
+            }
+        }
+        .keyboardShortcut("l", modifiers: [.command, .shift])
     }
 }
 
